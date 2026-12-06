@@ -1,16 +1,18 @@
 name: Auto Label PR
 
 on:
-  # 注意: pull_request_target はフォークPRのコードをチェックアウトしないこと
-  # ラベル付与のみに使用し、コードの実行・actions/checkout は行わない
-  pull_request_target:
+  # Public リポジトリでは pull_request_target が既定で制限されるため pull_request を使用する
+  # フォークPRでは GITHUB_TOKEN が読み取り専用になりラベルを付与できないため、job の if で対象外とする
+  pull_request:
     types: [opened]
 
 jobs:
   label:
     name: ラベルを自動付与
     runs-on: ubuntu-latest
-    if: github.actor != 'dependabot[bot]'
+    if: >
+      github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       pull-requests: write
 

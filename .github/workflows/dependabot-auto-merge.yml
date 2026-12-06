@@ -1,7 +1,9 @@
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  # Public リポジトリでは pull_request_target が既定で制限されるため pull_request を使用する
+  # Dependabot が起動した pull_request の GITHUB_TOKEN は既定で読み取り専用だが、job の permissions で書き込み権限を付与できる
+  pull_request:
     types: [opened, synchronize, reopened]
 
 # Dependabotが作成したPRのみに権限を付与
