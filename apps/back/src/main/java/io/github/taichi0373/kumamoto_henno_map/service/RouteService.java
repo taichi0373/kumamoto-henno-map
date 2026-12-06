@@ -86,12 +86,16 @@ public class RouteService {
     private static final Timeout OTP_CONNECT_TIMEOUT = Timeout.ofSeconds(5);
     /** OTPからの応答タイムアウト（OTPが応答しない場合にリクエストスレッドが塞がり続けるのを防ぐ） */
     private static final Timeout OTP_RESPONSE_TIMEOUT = Timeout.ofSeconds(30);
+    /** OTPへの最大同時接続数（既定の接続先ごと5本では同時検索時にプール待ちで失敗するため引き上げる） */
+    private static final int OTP_MAX_CONNECTIONS = 20;
 
     /**
      * OTP呼び出し用HTTPクライアント（リクエストごとに生成せず使い回す）
      */
     private final CloseableHttpClient httpClient = HttpClients.custom()
             .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                    .setMaxConnTotal(OTP_MAX_CONNECTIONS)
+                    .setMaxConnPerRoute(OTP_MAX_CONNECTIONS)
                     .setDefaultConnectionConfig(ConnectionConfig.custom()
                             .setConnectTimeout(OTP_CONNECT_TIMEOUT)
                             .build())
