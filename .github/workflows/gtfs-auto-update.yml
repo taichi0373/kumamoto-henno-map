@@ -123,67 +123,11 @@ jobs:
           add-paths: |
             config/otp/data/*.gtfs.zip
 
-      - name: Upload graph artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: otp-graph-2.5.0
-          path: config/otp/data/graph.obj
-          retention-days: 7
-
-  # -------- 3. VPSへデプロイ --------
-  deploy:
-    name: Deploy to VPS
-    needs: build
-    if: needs.build.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - name: Download graph artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: otp-graph-2.5.0
-          path: artifact
-
-      - name: Setup SSH key
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.HETZNER_SSH_KEY }}" > ~/.ssh/hetzner_key
-          chmod 600 ~/.ssh/hetzner_key
-          ssh-keyscan -H "${{ secrets.HETZNER_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
-
-      - name: Transfer graph.obj to VPS
-        run: |
-          scp -i ~/.ssh/hetzner_key \
-            artifact/graph.obj \
-            "${{ secrets.HETZNER_USER }}@${{ secrets.HETZNER_HOST }}:/opt/otp/data/graph.obj"
-
-      - name: Restart OTP container
-        run: |
-          ssh -i ~/.ssh/hetzner_key \
-            "${{ secrets.HETZNER_USER }}@${{ secrets.HETZNER_HOST }}" \
-            "docker restart otp"
-
-      - name: Wait for OTP startup (max 3 min)
-        run: |
-          echo "OTPの起動を待機中..."
-          for i in $(seq 1 18); do
-            if ssh -i ~/.ssh/hetzner_key \
-                "${{ secrets.HETZNER_USER }}@${{ secrets.HETZNER_HOST }}" \
-                "curl -sf http://localhost:8080/otp/routers/default >/dev/null 2>&1"; then
-              echo "OTPが正常に起動しました（${i}回目の確認）"
-              exit 0
-            fi
-            echo "起動待機中... (${i}/18)"
-            sleep 10
-          done
-          echo "ERROR: OTPが3分以内に起動しませんでした"
-          exit 1
-
-  # -------- 4. Slack通知（常に実行） --------
+  # -------- 3. Slack通知（常に実行） --------
+  # 本番（k3s）への反映は、リリース後に publish-images.yml が OTP イメージを再ビルドし、deploy.sh で行う
   notify:
     name: Notify Slack
-    needs: [check-expiry, build, deploy]
+    needs: [check-expiry, build]
     if: always()
     runs-on: ubuntu-latest
 
@@ -193,7 +137,6 @@ jobs:
         env:
           CHECK_RESULT: ${{ needs.check-expiry.result }}
           BUILD_RESULT: ${{ needs.build.result }}
-          DEPLOY_RESULT: ${{ needs.deploy.result }}
           EXPIRED_FILES: ${{ needs.check-expiry.outputs.expired_files }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -203,14 +146,14 @@ jobs:
             COLOR="good"
             TITLE="GTFS自動更新: スキップ"
             TEXT="有効期限内のため更新をスキップしました。\n実行日時: ${DATE}"
-          elif [ "${DEPLOY_RESULT}" = "success" ]; then
+          elif [ "${BUILD_RESULT}" = "success" ]; then
             COLOR="good"
             TITLE="GTFS自動更新: 成功"
-            TEXT="GTFSデータの更新とOTPへのデプロイが完了しました。\n対象ファイル: ${EXPIRED_FILES}\n実行日時: ${DATE}"
+            TEXT="GTFSデータの更新PRを作成しました。リリース後に deploy.sh で本番へ反映してください。\n対象ファイル: ${EXPIRED_FILES}\n実行日時: ${DATE}"
           else
             COLOR="danger"
             TITLE="GTFS自動更新: 失敗"
-            TEXT="処理が失敗しました。Actionsログを確認してください。\ncheck-expiry: ${CHECK_RESULT} / build: ${BUILD_RESULT} / deploy: ${DEPLOY_RESULT}\nActionsログ: ${RUN_URL}\n実行日時: ${DATE}"
+            TEXT="処理が失敗しました。Actionsログを確認してください。\ncheck-expiry: ${CHECK_RESULT} / build: ${BUILD_RESULT}\nActionsログ: ${RUN_URL}\n実行日時: ${DATE}"
           fi
 
           {

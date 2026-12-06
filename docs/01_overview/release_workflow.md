@@ -145,7 +145,7 @@ GitHub Release の変更履歴は、マージされた PR のタイトルから�
 | ワークフロー | トリガー | 内容 |
 |------------|---------|------|
 | `codeql.yml` | main / develop への push・PR、毎週月曜 9:00 JST | CodeQL による静的解析（actions / java-kotlin / javascript-typescript / python） |
-| `gtfs-auto-update.yml` | 毎週月曜 2:00 JST、手動 | GTFS データの有効期限チェック・更新 PR 作成・OTP グラフのビルドと配備・Slack 通知 |
+| `gtfs-auto-update.yml` | 毎週月曜 2:00 JST、手動 | GTFS データの有効期限チェック・OTP グラフのビルド確認・更新 PR 作成・Slack 通知（本番への反映はリリース後に `deploy.sh` で行う。[k3s デプロイ手順](k3s_deploy.md) 参照） |
 | `otp-ci.yml` / `build-otp.yml` | `docker-compose.yml`・`config/otp/` 配下の変更時 | OTP の動作確認・グラフビルド |
 | `dependabot-auto-merge.yml` | Dependabot の PR 作成・更新時 | パッチ・マイナー更新は自動マージ、メジャー更新は「要レビュー」ラベルを付与 |
 | `auto-label-pr.yml` | PR 作成時 | PR へのラベル自動付与 |
