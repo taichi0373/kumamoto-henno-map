@@ -2,9 +2,7 @@
 
 システムが提供する REST API の仕様です。
 
-- ベース URL（本番・ブラウザ同一オリジン用 / www + リライト経由）: `https://www.kumamoto-henno-map.com/kumamoto-henno-map/api`
-- ベース URL（本番・バックエンド直アクセス用 / api サブドメイン）: `https://api.kumamoto-henno-map.com/kumamoto-henno-map/api`
-- ブラウザからフロントエンドと同一オリジンで利用する場合は `www` 側、API クライアント等から直接利用する場合は `api` 側を使用してください
+- ベース URL（本番）: `https://www.kumamoto-henno-map.com/kumamoto-henno-map/api`（フロントエンドと同一オリジン。Ingress のパス振り分けでバックエンドへ届く）
 - すべてのリクエストは `application/json`。ボディを持つレスポンスは `application/json`（204 No Content 等はボディなし）
 - 認証が必要なエンドポイントは `Authorization: Bearer <token>` ヘッダーを付与する
 - 通常の認証付き API は `Authorization` ヘッダーで Bearer Token を送信するため、Cookie 自動送信を前提とした CSRF の主対象ではない
@@ -1113,7 +1111,7 @@ OTP のレスポンスを整形した経路（itinerary）の配列を返す。�
 
 ### GET /health
 
-サーバーの稼働確認用エンドポイント。Renderのスリープ対策として、GASから定期的にアクセスする用途で使用する。
+サーバーの稼働確認用エンドポイント。k3s の startup / liveness / readiness プローブで使用する。
 
 - **認証**: 不要
 

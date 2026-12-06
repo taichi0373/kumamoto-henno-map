@@ -27,7 +27,7 @@ flowchart LR
 | db | StatefulSet + PVC | `postgres:18` |
 | cloudflared | Deployment | `cloudflare/cloudflared` |
 
-- front と back は Ingress のパス振り分けで**同一オリジン**として公開する（Vercel の rewrites と同じ役割）。HttpOnly Cookie によるリフレッシュトークンがそのまま機能する。
+- front と back は Ingress のパス振り分けで**同一オリジン**として公開する。HttpOnly Cookie によるリフレッシュトークンがそのまま機能する。
 - TLS は Cloudflare で終端するため、クラスタ内は HTTP。
 - イメージは `main` へのマージ時に `.github/workflows/publish-images.yml` がビルドし、コミット SHA と `latest` のタグで GHCR に push する。
 
@@ -72,7 +72,7 @@ kubectl apply -f deploy/k3s/traefik-config.yaml
 3. トンネルの **Routes** → **Add route** → **Published application** でホスト名を追加
    - `www.kumamoto-henno-map.com` → `HTTP` / `traefik.kube-system.svc.cluster.local:80`
    - `kumamoto-henno-map.com` → 同上
-4. 既存の Vercel / Render 向け DNS レコードは、切り替えのタイミングで削除する（Tunnel 側が CNAME を作成する）
+4. 同じホスト名の既存 DNS レコードがある場合は削除する（Tunnel 側が CNAME を作成する）
 
 ## 4. 設定ファイルの準備
 
@@ -137,10 +137,10 @@ helm rollback khm <REVISION> -n khm
 ステップ1の注意:
 
 - Supabase の直接接続ホスト（`db.xxxxx.supabase.co`）は IPv6 専用のため、k3s の Pod（IPv4）からは接続できない。ダッシュボードの **Connect** → **Session pooler** のホスト（`aws-0-<region>.pooler.supabase.com`）とユーザー名（`postgres.<project-ref>`）を使う。
-- back はトークン有効期限等を `LocalDateTime.now()` で記録・比較するため、同じ DB を使う Render とタイムゾーンを揃える（Render は TZ 未設定 = UTC のため、values で `back.timeZone: UTC`）。
-- `ADMIN_*` を設定すると、起動時に本番 DB の管理者ユーザーを作成・上書きするため、共有中は設定しない。
-- Session pooler は全クライアント合計の同時接続数に上限がある（無料プランは 15）。back の HikariCP は既定で最大 10 接続を保持するため、Render と共有する間は values で `back.dbMaxPoolSize` を小さく（例: 2）する。上限に達すると `EMAXCONNSESSION` で接続できなくなり、本番側にも影響する。
-- 本番と共有する DB には、本番と同じバージョンのアプリをつなぐ。リリース前（develop）のコードは、DB のスキーマが合わずに起動に失敗したり、未リリースの機能（例: 本人確認の定期削除）が本番データに作用したりする。
+- back はトークン有効期限等を `LocalDateTime.now()` で記録・比較するため、同じ DB に複数の back（検証環境など）をつなぐ場合は `back.timeZone` を揃える。
+- `ADMIN_*` を設定すると、起動時に DB の管理者ユーザーを作成・上書きするため、本番 DB に検証環境をつなぐ場合は設定しない。
+- Session pooler は全クライアント合計の同時接続数に上限がある（無料プランは 15）。back の HikariCP は既定で最大 10 接続を保持するため、本番 DB に検証環境もつなぐ場合は検証側の `back.dbMaxPoolSize` を小さく（例: 2）する。上限に達すると `EMAXCONNSESSION` で接続できなくなり、本番側にも影響する。
+- 本番 DB には本番と同じバージョンのアプリをつなぐ。リリース前（develop）のコードは、DB のスキーマが合わずに起動に失敗したり、未リリースの機能（例: 本人確認の定期削除）が本番データに作用したりする。
 
 ステップ2のリストア手順:
 
