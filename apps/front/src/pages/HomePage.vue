@@ -98,7 +98,7 @@
 
 <script setup lang="ts">
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppRouteGuidance from '@/components/organisms/AppRouteGuidance.vue'
 import AppUsersBenefit from '@/components/organisms/AppUsersBenefit.vue'
@@ -173,7 +173,7 @@ const mapSelectedLocation = ref<MarkerDto | null>(null)
 const currentUserLocation = ref<{ lat: number; lon: number } | null>(null)
 
 /** マップ */
-const { mapInstance, markerManager, activeRouteIndex, initializeMap, addRouteLines, setActiveRoute } = useMap()
+const { mapInstance, markerManager, activeRouteIndex, initializeMap, addRouteLines, setActiveRoute, cleanup } = useMap()
 
 // クロスヘア表示フラグ
 const showCrossHair = computed(() => !ValidateUtils.isNullOrEmpty(mapSelectMode.value))
@@ -205,6 +205,11 @@ onMounted(() => {
       fetchSharedBenefit(benefitId)
     }
   }, { immediate: true })
+})
+
+// 画面離脱時にマップを破棄（再訪問のたびに WebGL コンテキストやマーカーが残り続けるのを防ぐ）
+onBeforeUnmount(() => {
+  cleanup()
 })
 
 /** マップ中心座標を取得 */
