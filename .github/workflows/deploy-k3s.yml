@@ -1,0 +1,81 @@
+name: Deploy to k3s
+
+# k3s サーバー上の self-hosted runner（ラベル: k3s）で deploy.sh を実行し、Helm チャートを反映する
+# 秘密情報はサーバー上の .env（リポジトリ変数 K3S_ENV_FILE でパスを指定）から読み込み、GitHub には置かない
+# Public リポジトリのため、self-hosted runner を使うジョブは main 由来・手動・定期実行のイベントからのみ起動すること
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Helm チャートを取得する Git ref（例: v1.1.0）'
+        type: string
+        required: true
+      image_tag:
+        description: 'front / back / otp のイメージタグ（例: v1.1.0。current で稼働中のタグを維持）'
+        type: string
+        required: true
+      otp_image_tag:
+        description: 'OTP のみ別のタグにする場合に指定（例: v1.1.0-gtfs.202612070200）'
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Helm チャートを取得する Git ref（例: v1.1.0）'
+        required: true
+      image_tag:
+        description: 'front / back / otp のイメージタグ（例: v1.1.0。current で稼働中のタグを維持）'
+        required: true
+      otp_image_tag:
+        description: 'OTP のみ別のタグにする場合に指定（例: v1.1.0-gtfs.202612070200）'
+        default: ''
+
+env:
+  TZ: Asia/Tokyo
+
+permissions:
+  contents: read
+
+# リリースと GTFS 更新のデプロイが同時に走らないようにする
+concurrency:
+  group: deploy-k3s
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: [self-hosted, k3s]
+    environment: production
+    timeout-minutes: 30
+    steps:
+      # タグ名として使うため、形式を厳密に確認する（シェルへの直接展開も避ける）
+      - name: Validate inputs
+        env:
+          REF: ${{ inputs.ref }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          OTP_IMAGE_TAG: ${{ inputs.otp_image_tag }}
+        run: |
+          tag_pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-gtfs\.[0-9]{12})?$'
+          printf '%s\n' "$REF" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "ref の形式が不正です（例: v1.1.0）: $REF"; exit 1; }
+          [ "$IMAGE_TAG" = "current" ] || printf '%s\n' "$IMAGE_TAG" | grep -qE "$tag_pattern" \
+            || { echo "image_tag の形式が不正です: $IMAGE_TAG"; exit 1; }
+          [ -z "$OTP_IMAGE_TAG" ] || printf '%s\n' "$OTP_IMAGE_TAG" | grep -qE "$tag_pattern" \
+            || { echo "otp_image_tag の形式が不正です: $OTP_IMAGE_TAG"; exit 1; }
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.ref }}
+          # self-hosted runner の作業ディレクトリにトークンを残さない
+          persist-credentials: false
+
+      - name: Deploy with Helm
+        env:
+          ENV_FILE: ${{ vars.K3S_ENV_FILE }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          OTP_IMAGE_TAG: ${{ inputs.otp_image_tag }}
+          WAIT_ROLLOUT: 'true'
+        run: |
+          : "${ENV_FILE:?リポジトリ変数 K3S_ENV_FILE を設定してください}"
+          bash deploy/scripts/deploy.sh apply

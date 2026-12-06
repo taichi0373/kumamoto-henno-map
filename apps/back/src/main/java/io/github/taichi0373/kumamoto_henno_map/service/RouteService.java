@@ -14,14 +14,19 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ParseException;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
+import jakarta.annotation.PreDestroy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -77,6 +82,30 @@ public class RouteService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /** OTPへの接続タイムアウト */
+    private static final Timeout OTP_CONNECT_TIMEOUT = Timeout.ofSeconds(5);
+    /** OTPからの応答タイムアウト（OTPが応答しない場合にリクエストスレッドが塞がり続けるのを防ぐ） */
+    private static final Timeout OTP_RESPONSE_TIMEOUT = Timeout.ofSeconds(30);
+    /** OTPへの最大同時接続数（既定の接続先ごと5本では同時検索時にプール待ちで失敗するため引き上げる） */
+    private static final int OTP_MAX_CONNECTIONS = 20;
+
+    /**
+     * OTP呼び出し用HTTPクライアント（リクエストごとに生成せず使い回す）
+     */
+    private final CloseableHttpClient httpClient = HttpClients.custom()
+            .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                    .setMaxConnTotal(OTP_MAX_CONNECTIONS)
+                    .setMaxConnPerRoute(OTP_MAX_CONNECTIONS)
+                    .setDefaultConnectionConfig(ConnectionConfig.custom()
+                            .setConnectTimeout(OTP_CONNECT_TIMEOUT)
+                            .build())
+                    .build())
+            .setDefaultRequestConfig(RequestConfig.custom()
+                    .setConnectionRequestTimeout(OTP_CONNECT_TIMEOUT)
+                    .setResponseTimeout(OTP_RESPONSE_TIMEOUT)
+                    .build())
+            .build();
+
     /**
      * 経路探索を実行
      * @param request 経路探索リクエスト
@@ -85,16 +114,17 @@ public class RouteService {
     public List<Map<String, Object>> searchRoutes(RouteRequestDto request, Long userId) throws IOException, ParseException {
         String otpUrl = buildOtpUrl(request);
 
-        try (CloseableHttpClient httpClient = HttpClients.createDefault()) {
+        try {
             HttpGet httpGet = new HttpGet(otpUrl);
             httpGet.setHeader("Accept", "application/json");
 
-            ClassicHttpResponse response = httpClient.execute(httpGet);
-            String responseBody = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
-
-            if (response.getCode() != 200) {
-                throw new RuntimeException("経路探索に失敗しました");
-            }
+            // レスポンスハンドラー経由で実行し、接続を確実にプールへ返却する
+            String responseBody = httpClient.execute(httpGet, response -> {
+                if (response.getCode() != 200) {
+                    throw new RuntimeException("経路探索に失敗しました");
+                }
+                return EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            });
 
             JsonNode otpResponse = objectMapper.readTree(responseBody);
 
@@ -102,9 +132,18 @@ public class RouteService {
             Map<String, FareDiscountEligibilityEntity> discountMap = buildDiscountMap(userId);
 
             return processOtpResponse(otpResponse, discountMap);
-        } catch (IOException | ParseException e) {
+        } catch (IOException e) {
             throw new RuntimeException("経路探索のリクエストに失敗しました", e);
         }
+    }
+
+    /**
+     * アプリケーション終了時にHTTPクライアントを解放する
+     * @throws IOException クローズに失敗した場合
+     */
+    @PreDestroy
+    public void closeHttpClient() throws IOException {
+        httpClient.close();
     }
 
     /**

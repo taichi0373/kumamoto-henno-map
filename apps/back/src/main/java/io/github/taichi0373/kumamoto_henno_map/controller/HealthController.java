@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * ヘルスチェックコントローラー
- * Renderのスリープ対策として、GASから定期的にアクセスするためのエンドポイントを提供する。
+ * k3s の startup / liveness / readiness プローブから稼働確認するためのエンドポイントを提供する。
  */
 @RestController
 @RequestMapping("/health")

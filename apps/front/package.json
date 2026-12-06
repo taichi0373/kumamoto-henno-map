@@ -23,18 +23,18 @@
     "primeflex": "^4.0.0",
     "primeicons": "^7.0.0",
     "primevue": "^4.5.5",
-    "vue": "^3.5.45",
-    "vue-router": "^5.5.1"
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@storybook/vue3": "^10.6.7",
+    "@storybook/vue3": "^10.6.9",
     "@storybook/vue3-vite": "^10.4.2",
     "@types/jest": "^30.0.0",
     "@types/pg": "^8.23.1",
-    "@typescript-eslint/eslint-plugin": "^8.73.0",
-    "@typescript-eslint/parser": "^8.73.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/devtools-api": "^8.2.1",
     "dotenv": "^18.0.10",
@@ -44,18 +44,18 @@
     "jest": "^30.5.2",
     "pg": "^8.23.1",
     "sass": "^1.108.2",
-    "storybook": "^10.6.7",
+    "storybook": "^10.6.9",
     "ts-jest": "^29.4.15",
     "ts-loader": "^9.6.2",
     "typescript": "~5.9.3",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0",
     "vue-eslint-parser": "^10.4.2",
     "workbox-build": "^7.4.1",
     "workbox-window": "^7.4.1"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-x64-gnu": "4.68.7"
+    "@rollup/rollup-linux-x64-gnu": "4.68.8"
   },
   "browserslist": [
     "> 1%",

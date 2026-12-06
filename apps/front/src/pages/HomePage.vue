@@ -98,7 +98,7 @@
 
 <script setup lang="ts">
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppRouteGuidance from '@/components/organisms/AppRouteGuidance.vue'
 import AppUsersBenefit from '@/components/organisms/AppUsersBenefit.vue'
@@ -173,7 +173,7 @@ const mapSelectedLocation = ref<MarkerDto | null>(null)
 const currentUserLocation = ref<{ lat: number; lon: number } | null>(null)
 
 /** マップ */
-const { mapInstance, markerManager, activeRouteIndex, initializeMap, addRouteLines, setActiveRoute } = useMap()
+const { mapInstance, markerManager, activeRouteIndex, initializeMap, addRouteLines, setActiveRoute, cleanup } = useMap()
 
 // クロスヘア表示フラグ
 const showCrossHair = computed(() => !ValidateUtils.isNullOrEmpty(mapSelectMode.value))
@@ -205,6 +205,11 @@ onMounted(() => {
       fetchSharedBenefit(benefitId)
     }
   }, { immediate: true })
+})
+
+// 画面離脱時にマップを破棄（再訪問のたびに WebGL コンテキストやマーカーが残り続けるのを防ぐ）
+onBeforeUnmount(() => {
+  cleanup()
 })
 
 /** マップ中心座標を取得 */
@@ -318,16 +323,33 @@ const handleSearchRoute = async (routeRequest: RouteRequestDto) => {
       routeResults.value = routes
       // 全経路を色分けして地図に描画
       const routeLegs = routes.map(r => r.legs ?? [])
-      if (window.innerWidth <= 768) {
+      const sidebar = document.getElementById('sidebar')
+      if (window.innerWidth <= 768 && sidebar && !sidebarCollapsed.value) {
         // 768px以下の場合、サイドバーを折りたたんだ後、地図に描画
-        sidebarCollapsed.value = true
-        const sidebar = document.getElementById('sidebar')
-        const onTransitionEnd = () => {
-          sidebar?.removeEventListener('transitionend', onTransitionEnd)
+        let isDrawn = false
+        const drawAfterCollapse = () => {
+          if (isDrawn) return
+          isDrawn = true
+          sidebar.removeEventListener('transitionend', onTransitionEnd)
+          clearTimeout(fallbackTimer)
           mapInstance.value?.resize()
           addRouteLines(routeLegs)
         }
-        sidebar?.addEventListener('transitionend', onTransitionEnd)
+        /** 子要素からバブリングしたイベントは無視し、サイドバー自身の幅の変化完了のみ扱う */
+        const onTransitionEnd = (event: TransitionEvent) => {
+          if (event.target === sidebar && event.propertyName === 'width') {
+            drawAfterCollapse()
+          }
+        }
+        // transitionend が発火しない場合（アニメーション無効設定等）に備えたフォールバック
+        const fallbackTimer = setTimeout(drawAfterCollapse, 500)
+        sidebar.addEventListener('transitionend', onTransitionEnd)
+        sidebarCollapsed.value = true
+      } else if (window.innerWidth <= 768) {
+        // すでに折りたたまれている場合は幅が変わらず transitionend が発火しないため、即時に描画
+        sidebarCollapsed.value = true
+        mapInstance.value?.resize()
+        addRouteLines(routeLegs)
       } else {
         addRouteLines(routeLegs)
       }
@@ -369,8 +391,8 @@ const fetchUserBenefits = async () => {
     }
   } catch (error: unknown) {
     ToastMessageUtils.error(API_RESPONSE_MESSAGE.API_ERROR)
+    // 401時のログアウトは apiClient の共通ハンドラーで実施済みのため、表示のみクリアする
     if ((error as AxiosError).response?.status === 401) {
-      await auth.logout()
       usersBenefits.value = []
     }
   }

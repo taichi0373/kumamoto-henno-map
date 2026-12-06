@@ -27,9 +27,9 @@ flowchart LR
 | db | StatefulSet + PVC | `postgres:18` |
 | cloudflared | Deployment | `cloudflare/cloudflared` |
 
-- front と back は Ingress のパス振り分けで**同一オリジン**として公開する（Vercel の rewrites と同じ役割）。HttpOnly Cookie によるリフレッシュトークンがそのまま機能する。
+- front と back は Ingress のパス振り分けで**同一オリジン**として公開する。HttpOnly Cookie によるリフレッシュトークンがそのまま機能する。
 - TLS は Cloudflare で終端するため、クラスタ内は HTTP。
-- イメージは `main` へのマージ時に `.github/workflows/publish-images.yml` がビルドし、コミット SHA と `latest` のタグで GHCR に push する。
+- イメージはリリース時に `.github/workflows/publish-images.yml` がビルドし、リリースバージョン（例: `v1.1.0`）のタグで GHCR に push する。続けて `.github/workflows/deploy-k3s.yml` が k3s へ自動デプロイする（「10. 自動デプロイ」参照）。
 
 ## 推奨スペック
 
@@ -72,7 +72,7 @@ kubectl apply -f deploy/k3s/traefik-config.yaml
 3. トンネルの **Routes** → **Add route** → **Published application** でホスト名を追加
    - `www.kumamoto-henno-map.com` → `HTTP` / `traefik.kube-system.svc.cluster.local:80`
    - `kumamoto-henno-map.com` → 同上
-4. 既存の Vercel / Render 向け DNS レコードは、切り替えのタイミングで削除する（Tunnel 側が CNAME を作成する）
+4. 同じホスト名の既存 DNS レコードがある場合は削除する（Tunnel 側が CNAME を作成する）
 
 ## 4. 設定ファイルの準備
 
@@ -108,7 +108,7 @@ kubectl -n khm get pods -w
 
 `deploy.sh` は `deploy/.env` を読み込み、DB 初期化 SQL のコピー（`sync-db-files.sh`）を行ってから Helm を実行する。秘密情報はコマンドライン引数ではなく標準入力で Helm に渡すため、`ps` 等で見えることはない。
 
-> `IMAGE_TAG` は必須。`latest` を使うと、ノードに残っている古いイメージがそのまま使われて更新が反映されないため、`publish-images.yml` が付与するコミット SHA を指定する。一時的に変える場合は `IMAGE_TAG=<SHA> bash deploy/scripts/deploy.sh` のように環境変数で上書きできる。
+> `IMAGE_TAG` は必須。`latest` を使うと、ノードに残っている古いイメージがそのまま使われて更新が反映されないため、リリースバージョン（例: `v1.1.0`）を指定する。`current` を指定すると稼働中のタグ（GTFS 更新で差し替えた OTP のタグを含む）を維持するため、設定変更だけを反映する場合は `IMAGE_TAG=current` を使う。一時的に変える場合は `IMAGE_TAG=v1.1.0 bash deploy/scripts/deploy.sh` のように環境変数で上書きできる。
 
 > 初回デプロイで DB の初期化が終わったら、`values-home.yaml` で `db.initSchema: false` に切り替えることを推奨する。`true` のままだと、SQL ファイルを追加・削除したときに DB Pod が再起動する。
 
@@ -137,10 +137,10 @@ helm rollback khm <REVISION> -n khm
 ステップ1の注意:
 
 - Supabase の直接接続ホスト（`db.xxxxx.supabase.co`）は IPv6 専用のため、k3s の Pod（IPv4）からは接続できない。ダッシュボードの **Connect** → **Session pooler** のホスト（`aws-0-<region>.pooler.supabase.com`）とユーザー名（`postgres.<project-ref>`）を使う。
-- back はトークン有効期限等を `LocalDateTime.now()` で記録・比較するため、同じ DB を使う Render とタイムゾーンを揃える（Render は TZ 未設定 = UTC のため、values で `back.timeZone: UTC`）。
-- `ADMIN_*` を設定すると、起動時に本番 DB の管理者ユーザーを作成・上書きするため、共有中は設定しない。
-- Session pooler は全クライアント合計の同時接続数に上限がある（無料プランは 15）。back の HikariCP は既定で最大 10 接続を保持するため、Render と共有する間は values で `back.dbMaxPoolSize` を小さく（例: 2）する。上限に達すると `EMAXCONNSESSION` で接続できなくなり、本番側にも影響する。
-- 本番と共有する DB には、本番と同じバージョンのアプリをつなぐ。リリース前（develop）のコードは、DB のスキーマが合わずに起動に失敗したり、未リリースの機能（例: 本人確認の定期削除）が本番データに作用したりする。
+- back はトークン有効期限等を `LocalDateTime.now()` で記録・比較するため、同じ DB に複数の back（検証環境など）をつなぐ場合は `back.timeZone` を揃える。
+- `ADMIN_*` を設定すると、起動時に DB の管理者ユーザーを作成・上書きするため、本番 DB に検証環境をつなぐ場合は設定しない。
+- Session pooler は全クライアント合計の同時接続数に上限がある（無料プランは 15）。back の HikariCP は既定で最大 10 接続を保持するため、本番 DB に検証環境もつなぐ場合は検証側の `back.dbMaxPoolSize` を小さく（例: 2）する。上限に達すると `EMAXCONNSESSION` で接続できなくなり、本番側にも影響する。
+- 本番 DB には本番と同じバージョンのアプリをつなぐ。リリース前（develop）のコードは、DB のスキーマが合わずに起動に失敗したり、未リリースの機能（例: 本人確認の定期削除）が本番データに作用したりする。
 
 ステップ2のリストア手順:
 
@@ -187,6 +187,20 @@ kubectl -n khm create job --from=cronjob/khm-db-backup khm-db-backup-manual
 
 ## 9. GTFS 更新時の流れ
 
-1. `gtfs-auto-update.yml` が GTFS 更新 PR を作成 → develop へマージ
-2. リリースで main へマージ → `publish-images.yml` が graph.obj を再ビルドし、OTP イメージを push
-3. `deploy/.env` の `IMAGE_TAG` を新しい SHA に変えて `bash deploy/scripts/deploy.sh` で反映（OTP は `Recreate` 戦略のため、数分間経路検索が停止する）
+1. `gtfs-auto-update.yml` が graph.obj をビルドし、OTP イメージを `<最新リリース>-gtfs.<YYYYMMDDHHMM>` のタグで push する
+2. `deploy-k3s.yml` が front / back は稼働中のタグのまま、OTP のみ新しいイメージに差し替える（OTP は `Recreate` 戦略のため、数分間経路検索が停止する）
+3. 同時に作成される GTFS 更新 PR を develop へマージする
+
+> 更新 PR をマージしないまま次のリリースを出すと、OTP が旧データに戻る。
+
+## 10. 自動デプロイ
+
+リリース（`Release vX.Y.Z` PR のマージ）と GTFS 更新のたびに、k3s サーバー上の self-hosted runner が `deploy.sh` を実行する。秘密情報はサーバー上の `.env` から読み込み、GitHub には置かない。
+
+| 設定 | 内容 |
+|---|---|
+| self-hosted runner | k3s サーバーに登録し、ラベル `k3s` を付ける。`helm` と `kubectl` を使えるユーザーで動かす |
+| リポジトリ変数 `K3S_ENV_FILE` | サーバー上の `.env` の絶対パス |
+| Actions の設定 | **Settings → Actions → General → 「Require approval for all external contributors」** を有効にする（フォークの PR から runner 上でコードを実行させないため） |
+
+手動で再デプロイする場合は、Actions の画面から `Deploy to k3s` を実行する（`ref` にリリースバージョン、`image_tag` にタグまたは `current` を指定）。

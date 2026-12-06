@@ -80,11 +80,17 @@ main 向け PR のマージ（タイトル: Release vX.Y.Z）
        ├─ バージョン番号を抽出（"Release v1.1.0" → "v1.1.0"）
        ├─ git tag vX.Y.Z を作成・プッシュ
        └─ GitHub Release を作成（PR タイトルから変更履歴を自動生成）
+  │
+  ├─ [publish job]（publish-images.yml）
+  │    └─ front / back / otp イメージを vX.Y.Z タグで GHCR へ push
+  │
+  └─ [deploy job]（deploy-k3s.yml）
+       └─ self-hosted runner で k3s へデプロイ
 ```
 
 - フォークからの PR ではリリースしない
 - ラベル `リリースノート除外` が付いた PR は変更履歴から除外される
-- GitHub Actions の画面から手動実行（`workflow_dispatch`）も可能。入力したバージョン（例: `v1.1.0`）でタグと Release を作成する
+- GitHub Actions の画面から手動実行（`workflow_dispatch`）も可能。入力したバージョン（例: `v1.1.0`）でタグと Release を作成し、イメージのビルドとデプロイも行う
 
 ### 4. main の変更を develop へ取り込む
 
@@ -98,7 +104,8 @@ develop ──●──●──●──●──●
 main    ──────────── Release v1.1.0
                         │
                         ├─ tag v1.1.0        ← 自動（GitHub Actions）
-                        └─ GitHub Release    ← 自動（GitHub Actions）
+                        ├─ GitHub Release    ← 自動（GitHub Actions）
+                        └─ k3s へデプロイ    ← 自動（GitHub Actions）
 
 develop ──●──●──●──●──●──次の開発へ（main にだけあるコミットは PR で取り込む ← 手動）
 ```
@@ -124,9 +131,8 @@ GitHub Release の変更履歴は、マージされた PR のタイトルから�
 | feature・bugfix → develop の PR | ビルド・テスト |
 | develop へのマージ後 push（`docs/`・`apps/front/`・`apps/back/` 配下の変更時） | ビルド・テスト + GitHub Pages デプロイ（設計書・Storybook・Javadoc・OpenAPI） |
 | develop → main の PR（リリース PR） | ビルド・テスト |
-| main 向け PR のマージ（タイトルが `Release v*`） | タグ作成・GitHub Release 作成 |
-| main への push（マージ） | k3s 用コンテナイメージのビルド・GHCR への push（`publish-images.yml`） |
-| release.yml の手動実行（workflow_dispatch） | 入力したバージョンでタグ作成・GitHub Release 作成 |
+| main 向け PR のマージ（タイトルが `Release v*`） | タグ作成・GitHub Release 作成・コンテナイメージのビルド・k3s へのデプロイ |
+| release.yml の手動実行（workflow_dispatch） | 入力したバージョンでタグ作成・GitHub Release 作成・コンテナイメージのビルド・k3s へのデプロイ |
 
 ### ビルド・テスト / Pages デプロイの構成
 
@@ -145,12 +151,14 @@ GitHub Release の変更履歴は、マージされた PR のタイトルから�
 | ワークフロー | トリガー | 内容 |
 |------------|---------|------|
 | `codeql.yml` | main / develop への push・PR、毎週月曜 9:00 JST | CodeQL による静的解析（actions / java-kotlin / javascript-typescript / python） |
-| `gtfs-auto-update.yml` | 毎週月曜 2:00 JST、手動 | GTFS データの有効期限チェック・更新 PR 作成・OTP グラフのビルドと配備・Slack 通知 |
+| `gtfs-auto-update.yml` | 毎週月曜 2:00 JST、手動 | GTFS データの有効期限チェック・OTP グラフのビルド・OTP イメージの push と k3s への反映・更新 PR 作成・Slack 通知（[k3s デプロイ手順](k3s_deploy.md) 参照） |
 | `otp-ci.yml` / `build-otp.yml` | `docker-compose.yml`・`config/otp/` 配下の変更時 | OTP の動作確認・グラフビルド |
 | `dependabot-auto-merge.yml` | Dependabot の PR 作成・更新時 | パッチ・マイナー更新は自動マージ、メジャー更新は「要レビュー」ラベルを付与 |
 | `auto-label-pr.yml` | PR 作成時 | PR へのラベル自動付与 |
 | `auto-delete-branch.yml` | PR クローズ時 | マージ済みブランチの削除 |
-| `publish-images.yml` | main への push、手動、Helm チャート・`config/database/` 変更時の PR | front / back / otp イメージをコミット SHA と `latest` のタグで GHCR へ push（PR 時は Helm の lint / template のみ）。詳細は [k3s デプロイ手順](k3s_deploy.md) |
+| `publish-images.yml` | release.yml から呼び出し、手動 | front / back / otp イメージをリリースバージョンのタグで GHCR へ push。詳細は [k3s デプロイ手順](k3s_deploy.md) |
+| `deploy-k3s.yml` | release.yml・gtfs-auto-update.yml から呼び出し、手動 | k3s サーバー上の self-hosted runner で `deploy.sh` を実行してデプロイ |
+| `helm-lint.yml` | Helm チャート・デプロイスクリプト・`config/database/` 変更時の PR | Helm の lint / template |
 
 ### `.github/` 配下のその他の設定
 

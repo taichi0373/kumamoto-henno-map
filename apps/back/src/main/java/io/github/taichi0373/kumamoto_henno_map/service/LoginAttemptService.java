@@ -71,6 +71,12 @@ public class LoginAttemptService {
     /** アカウント削除: ロックアウト時間（分） */
     private static final long ACCOUNT_DELETE_LOCK_MINUTES = 15;
 
+    /** Slack通知（フィードバック・特典報告）: 最大送信回数 */
+    private static final int SLACK_NOTIFY_MAX_ATTEMPTS = 10;
+
+    /** Slack通知（フィードバック・特典報告）: ロックアウト時間（分） */
+    private static final long SLACK_NOTIFY_LOCK_MINUTES = 60;
+
     /** キャッシュに保持するIPアドレスの最大件数（超過時は古いエントリをLRU削除） */
     private static final long MAX_TRACKED_IPS = 10_000L;
 
@@ -115,6 +121,15 @@ public class LoginAttemptService {
      */
     private final Cache<String, AttemptData> accountDeleteAttempts =
             buildCache(ACCOUNT_DELETE_LOCK_MINUTES, MAX_TRACKED_IPS);
+
+    /**
+     * Slack通知試行キャッシュ（キー: IPアドレス）
+     * <p>
+     * 認証不要のフィードバック・特典報告APIからSlackへの大量送信を防ぐため、両APIで共有する。
+     * </p>
+     */
+    private final Cache<String, AttemptData> slackNotifyAttempts =
+            buildCache(SLACK_NOTIFY_LOCK_MINUTES, MAX_TRACKED_IPS);
 
     /**
      * ログイン試行がブロックされているか確認する
@@ -274,6 +289,23 @@ public class LoginAttemptService {
      */
     public void recordAccountDeleteSuccess(Long userId) {
         accountDeleteAttempts.invalidate(String.valueOf(userId));
+    }
+
+    /**
+     * Slack通知（フィードバック・特典報告）がブロックされているか確認する
+     * @param ip クライアントIPアドレス
+     * @return ブロック中の場合はtrue
+     */
+    public boolean isSlackNotifyBlocked(String ip) {
+        return isBlocked(slackNotifyAttempts, ip);
+    }
+
+    /**
+     * Slack通知（フィードバック・特典報告）の送信を記録する（成否問わずカウント）
+     * @param ip クライアントIPアドレス
+     */
+    public void recordSlackNotifyAttempt(String ip) {
+        record(slackNotifyAttempts, ip, SLACK_NOTIFY_MAX_ATTEMPTS, SLACK_NOTIFY_LOCK_MINUTES);
     }
 
     /**

@@ -142,30 +142,18 @@ graph TB
 
 ## ホスティング・本番環境
 
+front / back / OTP は k3s 上で稼働し、Cloudflare Tunnel 経由で公開しています。構成・手順の詳細は [k3s デプロイ手順](k3s_deploy.md) を参照してください。
+
 | サービス | 用途 | URL |
 |----------|------|-----|
-| Vercel | フロントエンドホスティング | `https://www.kumamoto-henno-map.com` |
-| Render | バックエンド（Spring Boot）ホスティング | `https://api.kumamoto-henno-map.com` |
+| k3s | front / back / OTP の実行環境 | `https://www.kumamoto-henno-map.com` |
 | Supabase | 本番データベース（PostgreSQL 17） | 外部接続（SSL必須） |
-| Hetzner VPS | OpenTripPlannerサーバー（Nginx + SSL） | `https://otp.kumamoto-henno-map.com` |
-| Cloudflare | ドメイン管理・DNS | `kumamoto-henno-map.com` |
-
-> k3s へ移行する構成も用意しています。front / back / OTP / DB を1台の k3s 上で動かし、Cloudflare Tunnel 経由で公開します。詳細は [k3s デプロイ手順](k3s_deploy.md) を参照してください。
+| Cloudflare | ドメイン管理・DNS・TLS 終端・Tunnel | `kumamoto-henno-map.com` |
 
 ### ドメイン構成
 
-| サブドメイン | CNAME/A先 | 用途 |
-|-------------|----------|------|
-| `@` / `www` | Vercel | フロントエンド |
-| `api` | Render（CNAME） | バックエンドAPI |
-| `otp` | Hetzner VPS（Aレコード） | 経路探索エンジン |
+| ホスト名 | 向き先 | 用途 |
+|---------|--------|------|
+| `@` / `www` | Cloudflare Tunnel | フロントエンド・バックエンド API（Traefik Ingress でパス振り分け） |
 
-### Vercel リライト設定
-
-フロントエンドと同一オリジンからAPIを呼び出すため、Vercelのリライト機能でAPIプロキシを構成しています。
-
-```
-/kumamoto-henno-map/api/** → https://api.kumamoto-henno-map.com/kumamoto-henno-map/api/**
-```
-
-これにより Cookie（`SameSite=Lax`）が正常に送信され、クロスオリジン問題を回避しています。
+フロントエンドとバックエンド API は Ingress のパス振り分けにより同一オリジン（`/kumamoto-henno-map/api/**` → back、それ以外 → front）で公開しています。これにより Cookie（`SameSite=Lax`）が正常に送信され、クロスオリジン問題を回避しています。
