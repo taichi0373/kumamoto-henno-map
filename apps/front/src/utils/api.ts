@@ -25,6 +25,45 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
 }
 
 /**
+ * アクセストークン再取得関数の型（成功時はtrueを返す）
+ */
+type TokenRefresher = () => Promise<boolean>
+
+/** トークン再取得関数（main.ts で登録される） */
+let tokenRefresher: TokenRefresher | null = null
+
+/** 実行中のトークン再取得（同時に401を受けた場合も再取得は1回にまとめる） */
+let refreshPromise: Promise<boolean> | null = null
+
+/**
+ * アクセストークン失効時の再取得関数を登録する
+ * <p>
+ * 401受信時にこの関数でトークンを再取得し、成功すれば元のリクエストを1回だけ再送する。
+ * main.tsで呼び出すこと。
+ * </p>
+ * @param refresher リフレッシュトークンでアクセストークンを再取得する関数
+ */
+export function setTokenRefresher(refresher: TokenRefresher): void {
+  tokenRefresher = refresher
+}
+
+/**
+ * 実行中の再取得があれば相乗りし、無ければ新たに再取得する
+ * @returns 再取得に成功した場合はtrue
+ */
+function refreshTokenOnce(): Promise<boolean> {
+  if (!tokenRefresher) return Promise.resolve(false)
+  if (!refreshPromise) {
+    refreshPromise = tokenRefresher()
+      .catch(() => false)
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+  return refreshPromise
+}
+
+/**
  * JWTトークン取得関数の型
  */
 type TokenProvider = () => string | null
@@ -132,12 +171,19 @@ class RestApiClient {
       (response: AxiosResponse) => {
         return response
       },
-      (error) => {
+      async (error) => {
         // /auth/login・/auth/logout・/auth/refresh は401を自前でハンドリングするため除外
         const isAuthEndpoint = ['/auth/login', '/auth/logout', '/auth/refresh'].some(
           path => error.config?.url?.includes(path)
         )
         if (error.response?.status === 401 && !isAuthEndpoint) {
+          // アクセストークン失効時はリフレッシュトークンで再取得し、元のリクエストを1回だけ再送する
+          const originalConfig = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined
+          if (originalConfig && !originalConfig._retry && await refreshTokenOnce()) {
+            originalConfig._retry = true
+            return this.axiosInstance(originalConfig)
+          }
+
           console.warn('Unauthorized access, redirecting to login...')
           if (unauthorizedHandler) {
             unauthorizedHandler()

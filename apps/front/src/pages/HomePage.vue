@@ -386,8 +386,8 @@ const fetchUserBenefits = async () => {
     }
   } catch (error: unknown) {
     ToastMessageUtils.error(API_RESPONSE_MESSAGE.API_ERROR)
+    // 401時のログアウトは apiClient の共通ハンドラーで実施済みのため、表示のみクリアする
     if ((error as AxiosError).response?.status === 401) {
-      await auth.logout()
       usersBenefits.value = []
     }
   }
