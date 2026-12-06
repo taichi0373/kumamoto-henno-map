@@ -318,16 +318,33 @@ const handleSearchRoute = async (routeRequest: RouteRequestDto) => {
       routeResults.value = routes
       // 全経路を色分けして地図に描画
       const routeLegs = routes.map(r => r.legs ?? [])
-      if (window.innerWidth <= 768) {
+      const sidebar = document.getElementById('sidebar')
+      if (window.innerWidth <= 768 && sidebar && !sidebarCollapsed.value) {
         // 768px以下の場合、サイドバーを折りたたんだ後、地図に描画
-        sidebarCollapsed.value = true
-        const sidebar = document.getElementById('sidebar')
-        const onTransitionEnd = () => {
-          sidebar?.removeEventListener('transitionend', onTransitionEnd)
+        let isDrawn = false
+        const drawAfterCollapse = () => {
+          if (isDrawn) return
+          isDrawn = true
+          sidebar.removeEventListener('transitionend', onTransitionEnd)
+          clearTimeout(fallbackTimer)
           mapInstance.value?.resize()
           addRouteLines(routeLegs)
         }
-        sidebar?.addEventListener('transitionend', onTransitionEnd)
+        /** 子要素からバブリングしたイベントは無視し、サイドバー自身の幅の変化完了のみ扱う */
+        const onTransitionEnd = (event: TransitionEvent) => {
+          if (event.target === sidebar && event.propertyName === 'width') {
+            drawAfterCollapse()
+          }
+        }
+        // transitionend が発火しない場合（アニメーション無効設定等）に備えたフォールバック
+        const fallbackTimer = setTimeout(drawAfterCollapse, 500)
+        sidebar.addEventListener('transitionend', onTransitionEnd)
+        sidebarCollapsed.value = true
+      } else if (window.innerWidth <= 768) {
+        // すでに折りたたまれている場合は幅が変わらず transitionend が発火しないため、即時に描画
+        sidebarCollapsed.value = true
+        mapInstance.value?.resize()
+        addRouteLines(routeLegs)
       } else {
         addRouteLines(routeLegs)
       }
