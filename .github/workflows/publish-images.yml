@@ -82,7 +82,8 @@ jobs:
           push: true
           tags: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:${{ inputs.version }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          # release.yml（PR クローズ）から呼ばれるとキャッシュ書き込み先の ref がなく拒否されるため、書き込み失敗は無視する
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }},ignore-error=true
 
   # OTP イメージ（graph.obj をビルドして同梱する）
   publish-otp:
