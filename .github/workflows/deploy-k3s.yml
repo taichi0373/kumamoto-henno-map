@@ -75,13 +75,8 @@ jobs:
           ENV_FILE: ${{ vars.K3S_ENV_FILE }}
           IMAGE_TAG: ${{ inputs.image_tag }}
           OTP_IMAGE_TAG: ${{ inputs.otp_image_tag }}
+          # .env の NAMESPACE / RELEASE_NAME を使ってロールアウト完了まで待つ
+          WAIT_ROLLOUT: 'true'
         run: |
           : "${ENV_FILE:?リポジトリ変数 K3S_ENV_FILE を設定してください}"
           bash deploy/scripts/deploy.sh apply
-
-      # OTP は graph.obj の読み込みに数分かかる（startupProbe は最大10分）
-      - name: Wait for rollout
-        run: |
-          for c in front back otp; do
-            kubectl -n khm rollout status "deployment/khm-$c" --timeout=15m
-          done
