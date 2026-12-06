@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # タグ作成 と GitHub Release 作成
+  # タグ作成 と GitHub Release 作成（後続でイメージのビルドと k3s へのデプロイを行う）
   release:
     name: Tag & Release
     # フォークからの PR ではリリースしない
@@ -36,6 +36,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       # PR イベントの既定はテスト用マージ ref のため、main に入ったマージコミットを明示する
@@ -150,3 +152,25 @@ jobs:
           tag_name: ${{ steps.version.outputs.version }}
           name: Release ${{ steps.version.outputs.version }}
           body: ${{ steps.notes.outputs.body }}
+
+  # リリースバージョンのタグでイメージをビルドし GHCR へ push
+  publish:
+    name: Publish images
+    needs: release
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: read
+      packages: write
+
+  # 自宅サーバーの k3s へデプロイ
+  deploy:
+    name: Deploy to k3s
+    needs: [release, publish]
+    uses: ./.github/workflows/deploy-k3s.yml
+    with:
+      ref: ${{ needs.release.outputs.version }}
+      image_tag: ${{ needs.release.outputs.version }}
+    permissions:
+      contents: read

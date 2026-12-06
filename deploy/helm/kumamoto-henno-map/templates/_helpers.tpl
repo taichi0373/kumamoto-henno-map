@@ -42,7 +42,7 @@ app.kubernetes.io/component: {{ .component }}
 */}}
 {{- define "khm.image" -}}
 {{- $tag := default .root.Values.global.imageTag .image.tag -}}
-{{- printf "%s:%s" .image.repository (required "global.imageTag（コミット SHA）を指定してください" $tag) -}}
+{{- printf "%s:%s" .image.repository (required "global.imageTag（リリースバージョン）を指定してください" $tag) -}}
 {{- end -}}
 
 {{/*

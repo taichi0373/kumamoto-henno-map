@@ -29,7 +29,7 @@ flowchart LR
 
 - front と back は Ingress のパス振り分けで**同一オリジン**として公開する。HttpOnly Cookie によるリフレッシュトークンがそのまま機能する。
 - TLS は Cloudflare で終端するため、クラスタ内は HTTP。
-- イメージは `main` へのマージ時に `.github/workflows/publish-images.yml` がビルドし、コミット SHA と `latest` のタグで GHCR に push する。
+- イメージはリリース時に `.github/workflows/publish-images.yml` がビルドし、リリースバージョン（例: `v1.1.0`）のタグで GHCR に push する。続けて `.github/workflows/deploy-k3s.yml` が k3s へ自動デプロイする（「10. 自動デプロイ」参照）。
 
 ## 推奨スペック
 
@@ -108,7 +108,7 @@ kubectl -n khm get pods -w
 
 `deploy.sh` は `deploy/.env` を読み込み、DB 初期化 SQL のコピー（`sync-db-files.sh`）を行ってから Helm を実行する。秘密情報はコマンドライン引数ではなく標準入力で Helm に渡すため、`ps` 等で見えることはない。
 
-> `IMAGE_TAG` は必須。`latest` を使うと、ノードに残っている古いイメージがそのまま使われて更新が反映されないため、`publish-images.yml` が付与するコミット SHA を指定する。一時的に変える場合は `IMAGE_TAG=<SHA> bash deploy/scripts/deploy.sh` のように環境変数で上書きできる。
+> `IMAGE_TAG` は必須。`latest` を使うと、ノードに残っている古いイメージがそのまま使われて更新が反映されないため、リリースバージョン（例: `v1.1.0`）を指定する。`current` を指定すると稼働中のタグ（GTFS 更新で差し替えた OTP のタグを含む）を維持するため、設定変更だけを反映する場合は `IMAGE_TAG=current` を使う。一時的に変える場合は `IMAGE_TAG=v1.1.0 bash deploy/scripts/deploy.sh` のように環境変数で上書きできる。
 
 > 初回デプロイで DB の初期化が終わったら、`values-home.yaml` で `db.initSchema: false` に切り替えることを推奨する。`true` のままだと、SQL ファイルを追加・削除したときに DB Pod が再起動する。
 
@@ -187,6 +187,20 @@ kubectl -n khm create job --from=cronjob/khm-db-backup khm-db-backup-manual
 
 ## 9. GTFS 更新時の流れ
 
-1. `gtfs-auto-update.yml` が GTFS 更新 PR を作成 → develop へマージ
-2. リリースで main へマージ → `publish-images.yml` が graph.obj を再ビルドし、OTP イメージを push
-3. `deploy/.env` の `IMAGE_TAG` を新しい SHA に変えて `bash deploy/scripts/deploy.sh` で反映（OTP は `Recreate` 戦略のため、数分間経路検索が停止する）
+1. `gtfs-auto-update.yml` が graph.obj をビルドし、OTP イメージを `<最新リリース>-gtfs.<YYYYMMDDHHMM>` のタグで push する
+2. `deploy-k3s.yml` が front / back は稼働中のタグのまま、OTP のみ新しいイメージに差し替える（OTP は `Recreate` 戦略のため、数分間経路検索が停止する）
+3. 同時に作成される GTFS 更新 PR を develop へマージする
+
+> 更新 PR をマージしないまま次のリリースを出すと、OTP が旧データに戻る。
+
+## 10. 自動デプロイ
+
+リリース（`Release vX.Y.Z` PR のマージ）と GTFS 更新のたびに、k3s サーバー上の self-hosted runner が `deploy.sh` を実行する。秘密情報はサーバー上の `.env` から読み込み、GitHub には置かない。
+
+| 設定 | 内容 |
+|---|---|
+| self-hosted runner | k3s サーバーに登録し、ラベル `k3s` を付ける。`helm` と `kubectl` を使えるユーザーで動かす |
+| リポジトリ変数 `K3S_ENV_FILE` | サーバー上の `.env` の絶対パス |
+| Actions の設定 | **Settings → Actions → General → 「Require approval for all external contributors」** を有効にする（フォークの PR から runner 上でコードを実行させないため） |
+
+手動で再デプロイする場合は、Actions の画面から `Deploy to k3s` を実行する（`ref` にリリースバージョン、`image_tag` にタグまたは `current` を指定）。

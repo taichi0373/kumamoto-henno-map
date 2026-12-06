@@ -30,9 +30,30 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$ENV_FILE"
 
 : "${VALUES_FILE:?VALUES_FILE を設定してください（例: values-home.yaml）}"
-: "${IMAGE_TAG:?IMAGE_TAG を設定してください（コミット SHA。ローカル検証は local）}"
+: "${IMAGE_TAG:?IMAGE_TAG を設定してください（リリースバージョン。current で稼働中のタグを維持、ローカル検証は local）}"
 RELEASE_NAME="${RELEASE_NAME:-khm}"
 NAMESPACE="${NAMESPACE:-khm}"
+OTP_IMAGE_TAG="${OTP_IMAGE_TAG:-}"
+
+# ----- 稼働中のイメージタグの引き継ぎ -----
+# 稼働中の Deployment のイメージからタグを取り出す
+current_tag() {
+  local image
+  image="$(kubectl -n "$NAMESPACE" get deployment "$RELEASE_NAME-$1" \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')" || return 1
+  [ -n "$image" ] || return 1
+  printf '%s' "${image##*:}"
+}
+
+# IMAGE_TAG=current の場合は front / back / otp を稼働中のタグのまま維持する
+# （GTFS 更新で OTP だけ差し替えたタグも、OTP_IMAGE_TAG の指定がなければ維持する）
+if [ "$IMAGE_TAG" = "current" ]; then
+  IMAGE_TAG="$(current_tag back)" || { echo "稼働中の back のイメージタグを取得できません（初回は IMAGE_TAG を指定してください）" >&2; exit 1; }
+  if [ -z "$OTP_IMAGE_TAG" ]; then
+    OTP_IMAGE_TAG="$(current_tag otp)" || { echo "稼働中の otp のイメージタグを取得できません" >&2; exit 1; }
+  fi
+  echo "稼働中のイメージタグを使用します: IMAGE_TAG=$IMAGE_TAG OTP_IMAGE_TAG=$OTP_IMAGE_TAG" >&2
+fi
 
 # ----- values の生成 -----
 # YAML のダブルクォート文字列として出力する
@@ -53,6 +74,11 @@ opt() {
 
 generate_values() {
   printf 'global:\n  imageTag: %s\n' "$(q "$IMAGE_TAG")"
+
+  # GTFS 更新で OTP のイメージだけ差し替える場合に指定する
+  if [ -n "$OTP_IMAGE_TAG" ]; then
+    printf 'otp:\n  image:\n    tag: %s\n' "$(q "$OTP_IMAGE_TAG")"
+  fi
 
   printf 'db:\n'
   opt '  ' enabled "${DB_ENABLED:-}"

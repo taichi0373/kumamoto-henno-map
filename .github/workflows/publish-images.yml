@@ -1,18 +1,19 @@
 name: Publish container images
 
-# main へのマージ時に front / back / otp のイメージをビルドし GHCR へ push する
-# タグ: コミット SHA（helm の global.imageTag に指定する）と latest
+# リリース時（release.yml から呼び出し）に front / back / otp のイメージをビルドし GHCR へ push する
+# タグ: リリースバージョン（例: v1.1.0。helm の global.imageTag に指定する）
 on:
-  push:
-    branches: ["main"]
+  workflow_call:
+    inputs:
+      version:
+        description: 'リリースバージョン（例: v1.1.0）。同名の Git タグからビルドする'
+        type: string
+        required: true
   workflow_dispatch:
-  # Helm チャートの変更時は lint / template のみ実行する
-  pull_request:
-    paths:
-      - 'deploy/helm/**'
-      - 'deploy/scripts/**'
-      - 'deploy/.env.example'
-      - 'config/database/**'
+    inputs:
+      version:
+        description: 'リリースバージョン（例: v1.1.0）。同名の Git タグからビルドする'
+        required: true
 
 env:
   TZ: Asia/Tokyo
@@ -22,37 +23,30 @@ env:
 permissions:
   contents: read
 
-# 同一ブランチの並行実行を防止
+# 同一バージョンの並行実行を防止
 concurrency:
-  group: publish-images-${{ github.ref }}
+  group: publish-images-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
-  # Helm チャートの静的検証
-  helm-lint:
-    name: Helm Lint
+  # 入力値の検証（タグ・ref として使うため、形式を厳密に確認する）
+  validate:
+    name: Validate version
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Helm
-        uses: azure/setup-helm@v5
-
-      # deploy/.env.example（雛形の値）でデプロイスクリプトごと検証する
-      - name: Lint & template
+      - name: Validate version format
         env:
-          ENV_FILE: deploy/.env.example
-          IMAGE_TAG: ${{ github.sha }}
+          VERSION: ${{ inputs.version }}
         run: |
-          bash deploy/scripts/deploy.sh lint
-          bash deploy/scripts/deploy.sh template > /dev/null
+          if ! printf '%s\n' "$VERSION" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "バージョン番号の形式が不正です（例: v1.1.0）: $VERSION"
+            exit 1
+          fi
 
   # アプリイメージ（front / back）
   publish-app:
     name: Publish ${{ matrix.name }}
-    if: github.event_name != 'pull_request'
-    needs: helm-lint
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -68,6 +62,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -84,17 +80,14 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: true
-          tags: |
-            ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:${{ github.sha }}
-            ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:latest
+          tags: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}:${{ inputs.version }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   # OTP イメージ（graph.obj をビルドして同梱する）
   publish-otp:
     name: Publish otp
-    if: github.event_name != 'pull_request'
-    needs: helm-lint
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -103,6 +96,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.version }}
 
       - name: Build OTP graph
         run: |
@@ -121,10 +116,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          docker build \
-            -t "$IMAGE_PREFIX-otp:$GITHUB_SHA" \
-            -t "$IMAGE_PREFIX-otp:latest" \
-            config/otp
-          docker push "$IMAGE_PREFIX-otp:$GITHUB_SHA"
-          docker push "$IMAGE_PREFIX-otp:latest"
+          docker build -t "$IMAGE_PREFIX-otp:$VERSION" config/otp
+          docker push "$IMAGE_PREFIX-otp:$VERSION"
