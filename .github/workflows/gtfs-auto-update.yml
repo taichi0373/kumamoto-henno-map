@@ -65,6 +65,10 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      packages: write
+    outputs:
+      release: ${{ steps.otp-image.outputs.release }}
+      otp_tag: ${{ steps.otp-image.outputs.otp_tag }}
 
     steps:
       - name: Checkout repository
@@ -110,6 +114,41 @@ jobs:
           fi
           echo "graph.obj のサイズ: $(du -sh config/otp/data/graph.obj | cut -f1)"
 
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 稼働中のリリースに GTFS 更新分だけを載せた OTP イメージを push する
+      # Dockerfile・設定ファイルは未リリースの変更を本番に入れないよう、develop ではなく最新リリースのタグから取得する
+      # タグ: <最新リリース>-gtfs.<YYYYMMDDHHMM>（同じタグを上書きすると IfNotPresent で再取得されないため日時を付ける）
+      - name: Build and push OTP image
+        id: otp-image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/kumamoto-henno-map-otp
+        run: |
+          RELEASE=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if ! printf '%s\n' "$RELEASE" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "最新リリースのタグを取得できません: $RELEASE"
+            exit 1
+          fi
+          OTP_TAG="$RELEASE-gtfs.$(date '+%Y%m%d%H%M')"
+
+          # 作業ツリー（PR 作成対象）を汚さないよう、一時ディレクトリにビルドコンテキストを作る
+          CTX="$(mktemp -d)"
+          git fetch --depth=1 origin "refs/tags/$RELEASE:refs/tags/$RELEASE"
+          git archive "$RELEASE" config/otp/Dockerfile config/otp/data/router-config.json config/otp/data/build-config.json \
+            | tar -x -C "$CTX"
+          cp config/otp/data/graph.obj "$CTX/config/otp/data/"
+
+          docker build -t "$IMAGE:$OTP_TAG" "$CTX/config/otp"
+          docker push "$IMAGE:$OTP_TAG"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "otp_tag=$OTP_TAG" >> "$GITHUB_OUTPUT"
+
       - name: Create Pull Request for updated GTFS files
         uses: peter-evans/create-pull-request@v8
         with:
@@ -123,11 +162,24 @@ jobs:
           add-paths: |
             config/otp/data/*.gtfs.zip
 
-  # -------- 3. Slack通知（常に実行） --------
-  # 本番（k3s）への反映は、リリース後に publish-images.yml が OTP イメージを再ビルドし、deploy.sh で行う
+  # -------- 3. 本番（k3s）の OTP へ反映 --------
+  # front / back は稼働中のタグのまま、OTP のみ GTFS 更新後のイメージに差し替える
+  # 更新 PR を develop へマージしないまま次のリリースを出すと、OTP が旧データに戻る点に注意
+  deploy:
+    name: Deploy OTP to k3s
+    needs: build
+    uses: ./.github/workflows/deploy-k3s.yml
+    with:
+      ref: ${{ needs.build.outputs.release }}
+      image_tag: current
+      otp_image_tag: ${{ needs.build.outputs.otp_tag }}
+    permissions:
+      contents: read
+
+  # -------- 4. Slack通知（常に実行） --------
   notify:
     name: Notify Slack
-    needs: [check-expiry, build]
+    needs: [check-expiry, build, deploy]
     if: always()
     runs-on: ubuntu-latest
 
@@ -137,6 +189,8 @@ jobs:
         env:
           CHECK_RESULT: ${{ needs.check-expiry.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          OTP_TAG: ${{ needs.build.outputs.otp_tag }}
           EXPIRED_FILES: ${{ needs.check-expiry.outputs.expired_files }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -146,14 +200,14 @@ jobs:
             COLOR="good"
             TITLE="GTFS自動更新: スキップ"
             TEXT="有効期限内のため更新をスキップしました。\n実行日時: ${DATE}"
-          elif [ "${BUILD_RESULT}" = "success" ]; then
+          elif [ "${BUILD_RESULT}" = "success" ] && [ "${DEPLOY_RESULT}" = "success" ]; then
             COLOR="good"
             TITLE="GTFS自動更新: 成功"
-            TEXT="GTFSデータの更新PRを作成しました。リリース後に deploy.sh で本番へ反映してください。\n対象ファイル: ${EXPIRED_FILES}\n実行日時: ${DATE}"
+            TEXT="本番の OTP を更新しました（${OTP_TAG}）。次のリリースまでに GTFS 更新 PR を develop へマージしてください。\n対象ファイル: ${EXPIRED_FILES}\n実行日時: ${DATE}"
           else
             COLOR="danger"
             TITLE="GTFS自動更新: 失敗"
-            TEXT="処理が失敗しました。Actionsログを確認してください。\ncheck-expiry: ${CHECK_RESULT} / build: ${BUILD_RESULT}\nActionsログ: ${RUN_URL}\n実行日時: ${DATE}"
+            TEXT="処理が失敗しました。Actionsログを確認してください。\ncheck-expiry: ${CHECK_RESULT} / build: ${BUILD_RESULT} / deploy: ${DEPLOY_RESULT}\nActionsログ: ${RUN_URL}\n実行日時: ${DATE}"
           fi
 
           {

@@ -1,0 +1,38 @@
+name: Helm Lint
+
+# Helm チャート・デプロイスクリプトの変更時に lint / template を実行する
+on:
+  pull_request:
+    paths:
+      - 'deploy/helm/**'
+      - 'deploy/scripts/**'
+      - 'deploy/.env.example'
+      - 'config/database/**'
+
+env:
+  TZ: Asia/Tokyo
+
+permissions:
+  contents: read
+
+jobs:
+  helm-lint:
+    name: Helm Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+
+      # deploy/.env.example（雛形の値）でデプロイスクリプトごと検証する
+      # OTP_IMAGE_TAG の上書き経路もあわせて検証する
+      - name: Lint & template
+        env:
+          ENV_FILE: deploy/.env.example
+          IMAGE_TAG: v0.0.0
+          OTP_IMAGE_TAG: v0.0.0-gtfs.000000000000
+        run: |
+          bash deploy/scripts/deploy.sh lint
+          bash deploy/scripts/deploy.sh template > /dev/null

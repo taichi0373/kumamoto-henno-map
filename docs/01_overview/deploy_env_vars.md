@@ -5,7 +5,7 @@
 | 変数名 | 説明 | 必須 |
 |--------|------|------|
 | `VALUES_FILE` | 使用する values ファイル（例: `values-home.yaml`） | ✅ |
-| `IMAGE_TAG` | デプロイするイメージタグ（コミット SHA） | ✅ |
+| `IMAGE_TAG` | デプロイするイメージタグ（リリースバージョン。`current` で稼働中のタグを維持） | ✅ |
 | `DB_ENABLED` | クラスタ内 DB を使うか（`false` で外部 DB に接続） | ✅ |
 | `EXTERNAL_DB_HOST` / `EXTERNAL_DB_USERNAME` | 外部 DB のホスト名・ユーザー名（Supabase は Session pooler の値） | `DB_ENABLED=false` 時 |
 | `DB_PASSWORD` | DB パスワード | ✅ |
