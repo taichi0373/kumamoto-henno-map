@@ -2,7 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
-import { setTokenProvider, setUnauthorizedHandler } from '@/utils/api'
+import { setTokenProvider, setTokenRefresher, setUnauthorizedHandler } from '@/utils/api'
 import { useAuthStore } from '@/stores/auth'
 // vite-plugin-pwa が自動生成する Service Worker 登録モジュール
 import { registerSW } from 'virtual:pwa-register'
@@ -33,9 +33,20 @@ app.use(pinia)
 // ここで登録しておくことで、restoreSession()呼び出し時点で設定済みになる
 const authStore = useAuthStore()
 setTokenProvider(() => authStore.getToken)
+setTokenRefresher(() => authStore.restoreSession())
+/** ログアウト処理中フラグ（同時に複数の401を受けた場合の多重実行防止） */
+let isHandlingUnauthorized = false
 setUnauthorizedHandler(() => {
+  if (isHandlingUnauthorized) return
+  isHandlingUnauthorized = true
   authStore.logout().finally(() => {
-    router.push('/login')
+    isHandlingUnauthorized = false
+    // 認証不要の画面（地図など）はそのまま閲覧を続けられるよう遷移しない
+    const currentRoute = router.currentRoute.value
+    const requiresAuth = currentRoute.matched.some(record => record.meta?.requiresAuth || record.meta?.requiresAdmin)
+    if (requiresAuth) {
+      router.push({ path: '/login', query: { redirect: currentRoute.fullPath } })
+    }
   })
 })
 
