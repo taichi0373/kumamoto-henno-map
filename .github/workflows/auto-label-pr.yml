@@ -1,7 +1,6 @@
 name: Auto Label PR
 
 on:
-  # Public リポジトリでは pull_request_target が既定で制限されるため pull_request を使用する
   # フォークPRでは GITHUB_TOKEN が読み取り専用になりラベルを付与できないため、job の if で対象外とする
   pull_request:
     types: [opened]
