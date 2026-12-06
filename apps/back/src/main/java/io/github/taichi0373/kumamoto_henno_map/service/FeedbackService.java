@@ -119,9 +119,9 @@ public class FeedbackService {
     private String buildMessage(FeedbackRequestDto request, String username) {
         String categoryLabel = getCategoryLabel(request.getCategory());
         String nameLabel = (request.getName() == null || request.getName().isBlank())
-                ? "未記入" : request.getName();
+                ? "未記入" : escapeSlackText(request.getName());
         String emailLabel = (request.getEmail() == null || request.getEmail().isBlank())
-                ? "未記入" : request.getEmail();
+                ? "未記入" : escapeSlackText(request.getEmail());
         String userLabel = (username != null) ? "ログイン済み（" + username + "）" : "未ログイン";
         String sendAt = LocalDateTime.now().format(DATE_FORMATTER);
 
@@ -129,9 +129,23 @@ public class FeedbackService {
                 + "カテゴリ: " + categoryLabel + "\n"
                 + "お名前: " + nameLabel + "\n"
                 + "メールアドレス: " + emailLabel + "\n"
-                + "内容:\n" + request.getContent() + "\n\n"
+                + "内容:\n" + escapeSlackText(request.getContent()) + "\n\n"
                 + "送信日時: " + sendAt + "\n"
                 + "ユーザー情報: " + userLabel;
+    }
+
+    /**
+     * Slackの制御文字をエスケープする
+     * <p>
+     * ユーザー入力に含まれる {@code <!channel>} 等のメンションやリンク記法が
+     * Slack上で解釈されないよう、{@code & < >} をエスケープする。
+     * </p>
+     *
+     * @param text エスケープ対象の文字列
+     * @return エスケープ後の文字列
+     */
+    static String escapeSlackText(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /**

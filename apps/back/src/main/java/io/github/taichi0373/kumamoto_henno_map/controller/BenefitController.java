@@ -21,8 +21,10 @@ import io.github.taichi0373.kumamoto_henno_map.dto.BenefitListResponse;
 import io.github.taichi0373.kumamoto_henno_map.security.CustomUserDetails;
 import io.github.taichi0373.kumamoto_henno_map.service.BenefitService;
 import io.github.taichi0373.kumamoto_henno_map.service.FeedbackService;
+import io.github.taichi0373.kumamoto_henno_map.service.LoginAttemptService;
 import io.github.taichi0373.kumamoto_henno_map.repository.entity.BenefitDetailEntity;
 import io.github.taichi0373.kumamoto_henno_map.util.DbExceptionUtils;
+import io.github.taichi0373.kumamoto_henno_map.util.RequestUtils;
 import io.github.taichi0373.kumamoto_henno_map.util.ValidateUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -31,6 +33,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 特典情報コントローラー
@@ -54,6 +57,12 @@ public class BenefitController {
      */
     @Autowired
     private FeedbackService feedbackService;
+
+    /**
+     * 試行回数管理サービス（Slackへの大量送信防止）
+     */
+    @Autowired
+    private LoginAttemptService loginAttemptService;
 
     /**
      * 座標データを持つ特典を全件取得（マーカー表示用）
@@ -157,7 +166,8 @@ public class BenefitController {
     /**
      * 特典情報の誤りを報告する
      *
-     * @param benefitId 報告対象の特典ID
+     * @param benefitId   報告対象の特典ID
+     * @param httpRequest HTTPリクエスト（送信元IPの取得に使用）
      * @return 処理結果
      */
     @Operation(summary = "特典情報の誤り報告", description = "特典情報の誤りを管理者にSlack通知で報告する。認証不要。")
@@ -166,12 +176,21 @@ public class BenefitController {
                     content = @Content(schema = @Schema(implementation = ApiResponseDto.class))),
             @ApiResponse(responseCode = "400", description = "特典が見つからない",
                     content = @Content(schema = @Schema(implementation = ApiResponseDto.class))),
+            @ApiResponse(responseCode = "429", description = "送信回数の上限超過",
+                    content = @Content(schema = @Schema(implementation = ApiResponseDto.class))),
             @ApiResponse(responseCode = "500", description = "サーバー内部エラー",
                     content = @Content(schema = @Schema(implementation = ApiResponseDto.class)))
     })
     @PostMapping("/{benefitId}/report")
-    public ResponseEntity<ApiResponseDto<Void>> reportBenefit(@PathVariable String benefitId) {
+    public ResponseEntity<ApiResponseDto<Void>> reportBenefit(@PathVariable String benefitId,
+            HttpServletRequest httpRequest) {
         try {
+            String clientIp = RequestUtils.getClientIp(httpRequest);
+            if (loginAttemptService.isSlackNotifyBlocked(clientIp)) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(ApiResponseDto.error("送信回数が上限を超えました。しばらく時間をおいて再度お試しください。"));
+            }
+            loginAttemptService.recordSlackNotifyAttempt(clientIp);
             Optional<BenefitDetailEntity> benefit = benefitService.getBenefitById(benefitId);
             if (benefit.isEmpty()) {
                 return ResponseEntity.badRequest()
