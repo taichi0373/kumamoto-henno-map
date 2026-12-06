@@ -115,8 +115,7 @@ case "$MODE" in
   apply)
     generate_values | helm upgrade --install "$RELEASE_NAME" "$CHART" \
       -n "$NAMESPACE" --create-namespace "${ARGS[@]}"
-    # WAIT_ROLLOUT=true の場合はロールアウト完了まで待つ（CI 用）
-    # OTP は graph.obj の読み込みに数分かかる（startupProbe は最大10分）
+    # WAIT_ROLLOUT=true でロールアウト完了まで待つ（CI 用）
     if [ "${WAIT_ROLLOUT:-}" = "true" ]; then
       for c in front back otp; do
         kubectl -n "$NAMESPACE" rollout status "deployment/$RELEASE_NAME-$c" --timeout=15m
