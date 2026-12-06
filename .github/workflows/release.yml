@@ -164,7 +164,7 @@ jobs:
       contents: read
       packages: write
 
-  # 自宅サーバーの k3s へデプロイ
+  # k3s へデプロイ
   deploy:
     name: Deploy to k3s
     needs: [release, publish]
