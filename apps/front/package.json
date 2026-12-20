@@ -55,7 +55,7 @@
     "workbox-window": "^7.4.1"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-x64-gnu": "4.70.2"
+    "@rollup/rollup-linux-x64-gnu": "5.0.1"
   },
   "browserslist": [
     "> 1%",
