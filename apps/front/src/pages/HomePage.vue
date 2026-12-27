@@ -83,6 +83,7 @@
           <span class="map-control-label">店舗</span>
           <AppToggleSwitch v-model="isBenefitMarkersVisible" @update:modelValue="toggleBenefitMarkers" />
         </div>
+        <AppWeather :isOpen="isWeatherOpen" @update:isOpen="handleWeatherOpenChange" />
       </div>
       <!-- クロスヘア -->
       <div v-if="showCrossHair" class="map-select-ui">
@@ -103,6 +104,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppRouteGuidance from '@/components/organisms/AppRouteGuidance.vue'
 import AppUsersBenefit from '@/components/organisms/AppUsersBenefit.vue'
 import AppSearchBenefit from '@/components/organisms/AppSearchBenefit.vue'
+import AppWeather from '@/components/organisms/AppWeather.vue'
 import AppTab from '@/components/atoms/AppTab.vue'
 import AppLicenseModal from '@/components/organisms/AppLicenseModal.vue'
 import AppFeedbackModal from '@/components/organisms/AppFeedbackModal.vue'
@@ -139,6 +141,8 @@ const isBenefitMarkersVisible = ref(false)
 const isFeedbackModalVisible = ref(false)
 /** ライセンス情報モーダル表示フラグ */
 const isLicenseModalVisible = ref(false)
+/** 天気カード表示フラグ */
+const isWeatherOpen = ref(false)
 /** アクティブタブ */
 const activeTab = ref('route-guidance')
 const auth = useAuthStore()
@@ -444,6 +448,21 @@ watch(() => auth.isLoggedIn, (newVal) => {
 const toggleSidebar = () => {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
+
+/** 天気カードの開閉（スマートフォンではサイドバーに隠れるため、開くときにサイドバーを閉じる） */
+const handleWeatherOpenChange = (isOpen: boolean) => {
+  isWeatherOpen.value = isOpen
+  if (isOpen && window.innerWidth <= 768) {
+    sidebarCollapsed.value = true
+  }
+}
+
+/** スマートフォンでサイドバーを開いたら、隠れてしまう天気カードを閉じる */
+watch(sidebarCollapsed, (isCollapsed) => {
+  if (!isCollapsed && window.innerWidth <= 768) {
+    isWeatherOpen.value = false
+  }
+})
 
 /** アクティブタブの設定 */
 const setActiveTab = (tab: string) => {
@@ -756,6 +775,7 @@ $sidebar-width: clamp(280px, 34vw, 380px);
   right: 10px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   z-index: 1;
 }
