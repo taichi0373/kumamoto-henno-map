@@ -219,11 +219,11 @@ const getMapCenter = (): { lat: number; lon: number } | null => {
   return { lat: center.lat, lon: center.lng }
 }
 
-/** 逆ジオコーディング */
-const reverseGeocoding = async (marker: MarkerDto): Promise<MarkerDto | null> => {
+/** 逆ジオコーディング（取得に失敗した場合は例外を投げる） */
+const reverseGeocoding = async (marker: MarkerDto): Promise<MarkerDto> => {
   const url = `${NOMINATIM_API_URL}/reverse?format=json&lat=${marker.lat}&lon=${marker.lon}&accept-language=ja&addressdetails=1`
   const res = await fetch(url)
-  if (!res.ok) return null
+  if (!res.ok) throw new Error(`Nominatim reverse geocoding error: ${res.status}`)
   const data = await res.json();
   const name = data.name || data.display_name?.split(',')[0]?.trim() || null
   const address = formatAddress(data.display_name || '')
@@ -471,14 +471,17 @@ const clickMapSelect = async () => {
   if (ValidateUtils.isNullOrEmpty(center)) {
     return
   }
-  // 逆ジオコーディングで地点情報を取得
-  const result = await reverseGeocoding(new MarkerDto({ name: null, address: null, lat: TypeConvertUtils.toNumberNullorEmptyToZero(center.lat), lon: TypeConvertUtils.toNumberNullorEmptyToZero(center.lon), type: mapSelectMode.value }));
-  if (!ValidateUtils.isNullOrEmpty(result)) {
+  try {
+    // 逆ジオコーディングで地点情報を取得
+    const result = await reverseGeocoding(new MarkerDto({ name: null, address: null, lat: TypeConvertUtils.toNumberNullorEmptyToZero(center.lat), lon: TypeConvertUtils.toNumberNullorEmptyToZero(center.lon), type: mapSelectMode.value }));
     result.type = mapSelectMode.value
     mapSelectedLocation.value = result
+  } catch {
+    ToastMessageUtils.error(API_RESPONSE_MESSAGE.REVERSE_GEOCODING_FAILED)
+  } finally {
+    // マップ選択モード終了
+    clearMapSelect();
   }
-  // マップ選択モード終了
-  clearMapSelect();
 }
 
 /** マップ：「戻る」ボタン押下時 */
