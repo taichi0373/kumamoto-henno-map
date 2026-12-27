@@ -11,6 +11,7 @@ const MESSAGE_NO = {
     MSG_007: 7, // {0}は半角英数字で入力してください
     MSG_008: 8, // {0}と{1}が一致しません
     MSG_009: 9, // {0}が正しくありません
+    MSG_010: 10, // {0}を候補から選択してください
 } as const;
 
 /** メッセージリスト（message形式） */
@@ -24,6 +25,7 @@ const MESSAGE_LIST: MessageDto[] = [
     { messageNo: 7, messageType: 1, messageContent: "{0}は半角英数字で入力してください" },
     { messageNo: 8, messageType: 1, messageContent: "{0}と{1}が一致しません" },
     { messageNo: 9, messageType: 1, messageContent: "{0}が正しくありません" },
+    { messageNo: 10, messageType: 1, messageContent: "{0}を候補から選択してください" },
 ];
 
 /** メッセージ種別定数 */

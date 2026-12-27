@@ -267,6 +267,14 @@ const debounceSearch = (callback: () => void, delay: number) => {
 
 // 入力時の処理
 const onInput = (type: string) => {
+  // 選択済みの座標を破棄（書き換え前の地点で検索されるのを防ぐ）
+  if (type === codeConstant.SEARCH_TYPE.START) {
+    searchRoute.value.startLat = null
+    searchRoute.value.startLon = null
+  } else {
+    searchRoute.value.endLat = null
+    searchRoute.value.endLon = null
+  }
   // マーカー削除
   emit('remove-marker', type)
   // 入力値からジオコーディング
@@ -421,18 +429,28 @@ function checkError(): boolean {
   clearError()
   let hasError = false
 
-  // 出発地が未入力の場合はエラー
+  // 出発地が未入力、または候補から選択されていない（座標がない）場合はエラー
   if (ValidateUtils.isNullOrEmpty(searchRoute.value.startLocation)) {
     startLocationErrorDto.value.push(
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_001, "出発地")
     )
     hasError = true
+  } else if (searchRoute.value.startLat == null || searchRoute.value.startLon == null) {
+    startLocationErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_010, "出発地")
+    )
+    hasError = true
   }
 
-  // 目的地が未入力の場合はエラー
+  // 目的地が未入力、または候補から選択されていない（座標がない）場合はエラー
   if (ValidateUtils.isNullOrEmpty(searchRoute.value.endLocation)) {
     endLocationErrorDto.value.push(
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_001, "目的地")
+    )
+    hasError = true
+  } else if (searchRoute.value.endLat == null || searchRoute.value.endLon == null) {
+    endLocationErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_010, "目的地")
     )
     hasError = true
   }
