@@ -156,6 +156,7 @@ GitHub Release の変更履歴は、マージされた PR のタイトルから�
 | `dependabot-auto-merge.yml` | Dependabot の PR 作成・更新時 | パッチ・マイナー更新は自動マージ、メジャー更新は「要レビュー」ラベルを付与 |
 | `auto-label-pr.yml` | PR 作成時 | PR へのラベル自動付与 |
 | `auto-delete-branch.yml` | PR クローズ時 | マージ済みブランチの削除 |
+| `auto-close-issue.yml` | develop への PR マージ時 | PR 本文に `Closes #番号` と書かれた Issue のクローズ |
 | `publish-images.yml` | release.yml から呼び出し、手動 | front / back / otp イメージをリリースバージョンのタグで GHCR へ push。詳細は [k3s デプロイ手順](k3s_deploy.md) |
 | `deploy-k3s.yml` | release.yml・gtfs-auto-update.yml から呼び出し、手動 | k3s サーバー上の self-hosted runner で `deploy.sh` を実行してデプロイ |
 | `helm-lint.yml` | Helm チャート・デプロイスクリプト・`config/database/` 変更時の PR | Helm の lint / template |
