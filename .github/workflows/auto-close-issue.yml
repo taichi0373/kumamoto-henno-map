@@ -22,16 +22,28 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            // コメントアウトされた記述は対象にしない
-            const body = (context.payload.pull_request.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
-            const pattern = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi;
+            // コメントアウトとコード表記の中の記述は対象にしない（コードは前後の語がつながらないよう記号に置き換える）
+            const body = (context.payload.pull_request.body ?? '')
+              .replace(/<!--[\s\S]*?-->/g, '')
+              .replace(/(`{3,})[\s\S]*?\1|(`+)[^\n]*?\2/g, '`');
+            // 見出しの「Fix」と次の段落の「#番号」がつながらないよう、同じ行の記述だけを対象にする
+            const pattern = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+#(\d+)\b/gi;
             const numbers = new Set([...body.matchAll(pattern)].map((m) => Number(m[1])));
+            const failed = [];
             for (const issue_number of numbers) {
-              const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number });
-              if (issue.pull_request || issue.state === 'closed') {
-                console.log(`対象外のためスキップしました: #${issue_number}`);
-                continue;
+              try {
+                const { data: issue } = await github.rest.issues.get({ ...context.repo, issue_number });
+                if (issue.pull_request || issue.state === 'closed') {
+                  console.log(`対象外のためスキップしました: #${issue_number}`);
+                  continue;
+                }
+                await github.rest.issues.update({ ...context.repo, issue_number, state: 'closed', state_reason: 'completed' });
+                console.log(`Issue をクローズしました: #${issue_number}`);
+              } catch (e) {
+                // 1件の失敗で残りの Issue を止めず、最後にまとめて失敗として扱う
+                failed.push(`#${issue_number}（${e.message}）`);
               }
-              await github.rest.issues.update({ ...context.repo, issue_number, state: 'closed', state_reason: 'completed' });
-              console.log(`Issue をクローズしました: #${issue_number}`);
+            }
+            if (failed.length > 0) {
+              core.setFailed(`クローズできなかった Issue: ${failed.join(', ')}`);
             }
