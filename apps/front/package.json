@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@primevue/themes": "^4.5.4",
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "maplibre-gl": "^6.23.1",
     "pinia": "^4.1.1",
     "primeflex": "^4.0.0",
