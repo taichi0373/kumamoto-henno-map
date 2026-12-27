@@ -40,6 +40,7 @@ graph LR
         MAIL[Resend HTTP API]
         SLACK[Slack Incoming Webhook]
         AWS[AWS Location Service]
+        JMA[気象庁ホームページ]
     end
 
     FE -->|Authorization: Bearer Token| AUTH
@@ -50,6 +51,7 @@ graph LR
     API -->|HTTP API| MAIL
     API -->|HTTP POST| SLACK
     API -->|REST API| AWS
+    API -->|JSON| JMA
     OTP -->|Map Data| OSM
     OTP -->|Route Data| GTFS
 
@@ -1122,7 +1124,43 @@ OTP のレスポンスを整形した経路（itinerary）の配列を返す。�
 
 ---
 
-## 8. 管理API (`/admin`)
+## 8. 天気 (`/weather`)
+
+### GET /weather
+
+熊本県内4地域の今の気温と、今日・明日の予報を取得する。
+
+- **認証**: 不要
+
+**レスポンス 200 OK**
+
+```json
+{
+  "success": true,
+  "data": {
+    "reportDatetime": "2026-12-27T11:00:00+09:00",
+    "areas": [
+      {
+        "areaCode": "430010",
+        "areaName": "熊本地方",
+        "currentTemp": 4.1,
+        "days": [
+          { "date": "2026-12-27", "weather": "曇", "tempMax": 6, "tempMin": null },
+          { "date": "2026-12-28", "weather": "曇一時雨か雪", "tempMax": 10, "tempMin": 1 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- `currentTemp` は欠測のとき、`tempMax` / `tempMin` は気象庁の予報に値がないとき `null`
+
+**レスポンス 503 Service Unavailable**: 気象庁から取得できない場合
+
+---
+
+## 9. 管理API (`/admin`)
 
 管理者アカウントによるデータ管理用APIです。
 
@@ -1723,4 +1761,4 @@ CSVファイルで自治体を一括登録・更新する。
 | 409 Conflict | ユーザー名・メールアドレスの重複登録、パスワード不一致、DB の一意制約違反（`既に登録されています`）、参照中データの削除 |
 | 429 Too Many Requests | レート制限超過（ログイン・登録・パスワードリセット・メールアドレス確認・退会） |
 | 500 Internal Server Error | サーバー内部エラー、OTP 接続失敗 |
-| 503 Service Unavailable | DB 接続エラー |
+| 503 Service Unavailable | 気象庁からの天気情報の取得失敗、DB 接続エラー |

@@ -28,6 +28,7 @@ graph TB
         O[AWS Location Service]
         P[Resend]
         Q[Slack]
+        R[気象庁ホームページ]
     end
 
     subgraph "Infrastructure"
@@ -46,6 +47,7 @@ graph TB
     E --> O
     E --> P
     E --> Q
+    E --> R
     I --> J
     I --> K
     C --> J
@@ -58,7 +60,7 @@ graph TB
     class A,B,C,D frontend
     class E,F,G backend
     class H database
-    class I,J,K,O,P,Q external
+    class I,J,K,O,P,Q,R external
 ```
 
 ## フロントエンド
@@ -113,6 +115,7 @@ graph TB
 | AWS Location Service | - | ジオコーディング（住所・座標取得） |
 | Resend | - | パスワードリセットメール・メールアドレス確認メール送信 |
 | Slack Incoming Webhook | - | フィードバック・特典情報報告の通知 |
+| 気象庁ホームページ | - | 天気予報・アメダスの気温（APIキー不要。サイト表示用のデータで、形式は予告なく変わることがある） |
 | Nominatim（OpenStreetMap） | - | 出発地・目的地の地名検索、逆ジオコーディング（フロントエンドから直接呼び出し） |
 
 ## インフラ・ツール

@@ -104,6 +104,18 @@
             </ul>
           </li>
 
+          <li class="data-item">
+            <AppLink @click="openUrl('https://www.jma.go.jp/bosai/forecast/')">
+              気象庁ホームページ
+            </AppLink>（天気予報・アメダスの気温を転載）
+            <div class="license-details">
+              ライセンス：
+              <AppLink @click="openUrl('https://www.digital.go.jp/resources/open_data/public_data_license_v1.0')">
+                公共データ利用規約（第1.0版）
+              </AppLink>
+            </div>
+          </li>
+
         </ol>
       </div>
     </div>
