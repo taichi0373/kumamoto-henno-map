@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -144,6 +145,28 @@ class EmailVerificationApiTest {
                         .content("{\"email\":\"taro@example.com\"}"))
                 .andExpect(status().isOk());
         verify(loginAttemptService).recordEmailVerificationResendAttempt(any());
+    }
+
+    @Test
+    void 記号を含むメールアドレスへ再送できる() throws Exception {
+        mockMvc.perform(post("/auth/email-verification/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user+tag@example.com\"}"))
+                .andExpect(status().isOk());
+        verify(emailVerificationService).resendSignupVerification("user+tag@example.com");
+    }
+
+    @Test
+    void 半角文字以外のパスワードへの再設定は400を返し変更しない() throws Exception {
+        String newPassword = "あ".repeat(25);
+
+        mockMvc.perform(post("/auth/password-reset/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"valid\",\"newPassword\":\"" + newPassword
+                                + "\",\"confirmNewPassword\":\"" + newPassword + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("パスワードは半角文字で入力してください"));
+        verify(passwordResetService, never()).confirmPasswordReset(any(), any());
     }
 
     @Test

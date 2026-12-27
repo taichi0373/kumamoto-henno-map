@@ -327,6 +327,11 @@ function checkError(): boolean {
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_001, "メールアドレス")
     );
     hasError = true
+  } else if ((usersModel.value.email ?? '').length > ValidateUtils.EMAIL_MAX_LENGTH) {
+    emailErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_003, "メールアドレス", String(ValidateUtils.EMAIL_MAX_LENGTH))
+    );
+    hasError = true
   } else if (!ValidateUtils.isEmail(usersModel.value.email ?? '')) {
     emailErrorDto.value.push(
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_004, "メールアドレス")

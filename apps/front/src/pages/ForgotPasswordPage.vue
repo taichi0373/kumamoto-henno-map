@@ -116,6 +116,11 @@ function checkError(): boolean {
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_001, "メールアドレス")
     )
     hasError = true
+  } else if ((email.value ?? '').length > ValidateUtils.EMAIL_MAX_LENGTH) {
+    emailErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_003, "メールアドレス", String(ValidateUtils.EMAIL_MAX_LENGTH))
+    )
+    hasError = true
   } else if (!ValidateUtils.isEmail(email.value ?? '')) {
     emailErrorDto.value.push(
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_004, "メールアドレス")

@@ -24,6 +24,12 @@ test.describe('パスワードリセット画面', () => {
     await expect(page.getByText('メールアドレスの形式が正しくありません')).toBeVisible();
   });
 
+  test('メールアドレスが201文字（最大200文字超）でエラーが表示される', async ({ page }) => {
+    await page.locator('input#email').fill('a'.repeat(189) + '@example.com');
+    await page.getByRole('button', { name: 'リセットメールを送信' }).click();
+    await expect(page.getByText('メールアドレスは200文字以下で入力してください')).toBeVisible();
+  });
+
   // ---- フォームUIテスト ----
 
   test('「ログインに戻る」リンクで /login へ遷移する', async ({ page }) => {

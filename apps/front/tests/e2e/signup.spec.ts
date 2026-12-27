@@ -50,6 +50,12 @@ test.describe('新規登録画面', () => {
     await expect(page.getByText('パスワードは8文字以上で入力してください')).toBeVisible();
   });
 
+  test('パスワードに全角文字を含む場合でエラーが表示される', async ({ page }) => {
+    await page.locator('input#password').fill('ｐａｓｓｗｏｒｄ');
+    await page.getByRole('button', { name: '新規登録' }).click();
+    await expect(page.getByText('パスワードは半角文字で入力してください')).toBeVisible();
+  });
+
   test('パスワード確認未入力でエラーが表示される', async ({ page }) => {
     await page.locator('input#password').fill('password123');
     await page.getByRole('button', { name: '新規登録' }).click();
@@ -74,6 +80,19 @@ test.describe('新規登録画面', () => {
     await page.locator('input#email').fill('invalid-email');
     await page.getByRole('button', { name: '新規登録' }).click();
     await expect(page.getByText('メールアドレスの形式が正しくありません')).toBeVisible();
+  });
+
+  test('メールアドレスに「+」を含む場合はエラーが表示されない', async ({ page }) => {
+    await page.locator('input#email').fill('user+tag@example.com');
+    await page.getByRole('button', { name: '新規登録' }).click();
+    await expect(page.getByText('生年月日を入力してください')).toBeVisible();
+    await expect(page.getByText('メールアドレスの形式が正しくありません')).toBeHidden();
+  });
+
+  test('メールアドレスが201文字（最大200文字超）でエラーが表示される', async ({ page }) => {
+    await page.locator('input#email').fill('a'.repeat(189) + '@example.com');
+    await page.getByRole('button', { name: '新規登録' }).click();
+    await expect(page.getByText('メールアドレスは200文字以下で入力してください')).toBeVisible();
   });
 
   test('生年月日未入力でエラーが表示される', async ({ page }) => {

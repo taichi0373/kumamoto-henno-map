@@ -1,4 +1,6 @@
 class ValidateUtils {
+  /** メールアドレスの最大文字数 */
+  public static readonly EMAIL_MAX_LENGTH = 200
   /** パスワードの最小文字数 */
   public static readonly PASSWORD_MIN_LENGTH = 8
   /** パスワードの最大文字数 */
@@ -21,8 +23,8 @@ class ValidateUtils {
   private static readonly FULL_WIDTH_ALPHABET_PATTERN = /^[Ａ-Ｚａ-ｚ]+$/
   /** 電話番号のパターン */
   private static readonly PHONE_NUMBER_PATTERN = /^(0\d{1,4}-\d{1,4}-\d{4}|0\d{9,10})$/
-  /** メールアドレスのパターン */
-  private static readonly EMAIL_PATTERN = /^[\w.-]+@[\w.-]+\.[a-zA-Z]{2,}$/
+  /** メールアドレスのパターン（ローカル部は RFC 5322 の atext とドットを許可） */
+  private static readonly EMAIL_PATTERN = /^[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[a-zA-Z]{2,}$/
   /** ユーザー名のパターン（半角英数字・ハイフン・アンダースコアのみ） */
   private static readonly USERNAME_PATTERN = /^[A-Za-z0-9\-_]+$/
 

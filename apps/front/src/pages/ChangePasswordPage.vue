@@ -162,6 +162,11 @@ function checkError(): boolean {
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_003, "新しいパスワード", String(ValidateUtils.PASSWORD_MAX_LENGTH))
     )
     hasError = true
+  } else if (!ValidateUtils.isHalfWidthChar(model.value.newPassword ?? '')) {
+    newPasswordErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_006, "新しいパスワード")
+    )
+    hasError = true
   }
 
   if (ValidateUtils.isNullOrEmpty(model.value.confirmNewPassword)) {
