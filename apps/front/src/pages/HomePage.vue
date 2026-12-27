@@ -309,9 +309,7 @@ const handleSearchRoute = async (routeRequest: RouteRequestDto) => {
       endLat: routeRequest.endLat,
       endLon: routeRequest.endLon,
       transportMode: routeRequest.transport,
-      date: routeRequest.date instanceof Date
-        ? routeRequest.date.toISOString().split('T')[0]
-        : '',
+      date: TypeConvertUtils.toStringFromDate(routeRequest.date) ?? '',
       time: routeRequest.time instanceof Date
         ? routeRequest.time.toTimeString().split(' ')[0].slice(0, 5)
         : '',
