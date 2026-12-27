@@ -274,6 +274,19 @@ describe('ValidateUtils', () => {
       expect(ValidateUtils.isEmail('user.name@sub.example.co.jp')).toBe(true);
     });
 
+    test('ローカル部に記号を含むメールアドレスはtrueを返す', () => {
+      expect(ValidateUtils.isEmail('user+tag@example.com')).toBe(true);
+      expect(ValidateUtils.isEmail("o'brien@example.com")).toBe(true);
+      expect(ValidateUtils.isEmail('a!#$%&*/=?^_`{|}~-b@example.com')).toBe(true);
+    });
+
+    test('使用できない文字を含む場合はfalseを返す', () => {
+      expect(ValidateUtils.isEmail('ユーザー@example.com')).toBe(false);
+      expect(ValidateUtils.isEmail('a b@example.com')).toBe(false);
+      expect(ValidateUtils.isEmail('a,b@example.com')).toBe(false);
+      expect(ValidateUtils.isEmail('user@exa+mple.com')).toBe(false);
+    });
+
     test('@がない場合はfalseを返す', () => {
       expect(ValidateUtils.isEmail('invalid')).toBe(false);
     });

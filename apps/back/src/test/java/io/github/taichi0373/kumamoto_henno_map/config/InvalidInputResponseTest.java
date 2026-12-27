@@ -3,6 +3,8 @@ package io.github.taichi0373.kumamoto_henno_map.config;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -42,6 +44,7 @@ import io.github.taichi0373.kumamoto_henno_map.controller.BenefitController;
 import io.github.taichi0373.kumamoto_henno_map.controller.RouteController;
 import io.github.taichi0373.kumamoto_henno_map.controller.UsersController;
 import io.github.taichi0373.kumamoto_henno_map.controller.admin.AdminBenefitController;
+import io.github.taichi0373.kumamoto_henno_map.dto.UserResponseDto;
 import io.github.taichi0373.kumamoto_henno_map.repository.entity.UsersEntity;
 import io.github.taichi0373.kumamoto_henno_map.security.CustomUserDetails;
 import io.github.taichi0373.kumamoto_henno_map.service.AuthService;
@@ -219,11 +222,76 @@ class InvalidInputResponseTest {
     }
 
     @Test
+    void 記号を含むメールアドレスで登録できる() throws Exception {
+        when(usersService.signupUser(any())).thenReturn(new UserResponseDto());
+
+        mockMvc.perform(post("/users/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildSignupJson("password", "user+tag@example.com")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void 半角文字以外のパスワードでの登録は400を返し登録しない() throws Exception {
+        mockMvc.perform(post("/users/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildSignupJson("あ".repeat(25), "taro@example.com")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("パスワードは半角文字で入力してください"));
+
+        verify(usersService, never()).signupUser(any());
+    }
+
+    @Test
+    void 文字数超過のメールアドレスでの登録は400を返し登録しない() throws Exception {
+        mockMvc.perform(post("/users/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildSignupJson("password", "a".repeat(200) + "@example.com")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("メールアドレスは200文字以内で入力してください"));
+
+        verify(usersService, never()).signupUser(any());
+    }
+
+    @Test
+    void 文字数超過のメールアドレスへの変更は400を返し更新しない() throws Exception {
+        mockMvc.perform(put("/users")
+                        .with(user(buildUserDetails()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":1,\"username\":\"taro\",\"email\":\"" + "a".repeat(200)
+                                + "@example.com\",\"birthDate\":\"2000-01-01\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("メールアドレスは200文字以内で入力してください"));
+
+        verify(usersService, never()).updateUsersInfo(any());
+    }
+
+    @Test
+    void 半角文字以外のパスワードへの変更は400を返し変更しない() throws Exception {
+        String newPassword = "あ".repeat(25);
+
+        mockMvc.perform(put("/users/password")
+                        .with(user(buildUserDetails()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"password\",\"newPassword\":\"" + newPassword
+                                + "\",\"confirmNewPassword\":\"" + newPassword + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("パスワードは半角文字で入力してください"));
+
+        verify(usersService, never()).changePassword(any(), any(), any());
+    }
+
+    @Test
     void APIの応答にCORPヘッダーを付与する() throws Exception {
         mockMvc.perform(post("/benefit/search")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"));
+    }
+
+    /** ユーザー登録リクエストのJSONを生成するヘルパー */
+    private String buildSignupJson(String password, String email) {
+        return "{\"username\":\"taro\",\"password\":\"" + password + "\",\"email\":\"" + email + "\"}";
     }
 
     /** テスト用 CustomUserDetails を生成するヘルパー */

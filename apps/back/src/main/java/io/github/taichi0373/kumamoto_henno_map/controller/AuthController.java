@@ -295,11 +295,10 @@ public class AuthController {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body(ApiResponseDto.error("すべての項目を入力してください"));
             }
-            if (!ValidateUtils.isValidPassword(request.getNewPassword())) {
+            var passwordError = ValidateUtils.validatePassword(request.getNewPassword());
+            if (passwordError.isPresent()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error(
-                                "パスワードは" + ValidateUtils.PASSWORD_MIN_LENGTH + "～"
-                                        + ValidateUtils.PASSWORD_MAX_LENGTH + "文字で入力してください"));
+                        .body(ApiResponseDto.error(passwordError.get()));
             }
             if (!request.getNewPassword().equals(request.getConfirmNewPassword())) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)

@@ -160,14 +160,11 @@ public class UsersController {
                         .body(ApiResponseDto.error("このユーザー名は既に使用されています"));
             }
 
-            // メールアドレスの必須・形式チェック
-            if (ValidateUtils.isNullOrEmpty(users.getEmail())) {
+            // メールアドレスバリデーション（必須・文字数・形式）
+            var emailError = ValidateUtils.validateEmail(users.getEmail());
+            if (emailError.isPresent()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error("メールアドレスを入力してください"));
-            }
-            if (!ValidateUtils.isEmail(users.getEmail())) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error("メールアドレスの形式が正しくありません"));
+                        .body(ApiResponseDto.error(emailError.get()));
             }
 
             // 生年月日の必須・未来日チェック
@@ -311,12 +308,11 @@ public class UsersController {
                         .body(ApiResponseDto.error("すべての項目を入力してください"));
             }
 
-            // パスワードポリシーチェック（文字数）
-            if (!ValidateUtils.isValidPassword(request.getNewPassword())) {
+            // パスワードポリシーチェック（文字数・文字種）
+            var passwordError = ValidateUtils.validatePassword(request.getNewPassword());
+            if (passwordError.isPresent()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error(
-                                "パスワードは" + ValidateUtils.PASSWORD_MIN_LENGTH + "～"
-                                        + ValidateUtils.PASSWORD_MAX_LENGTH + "文字で入力してください"));
+                        .body(ApiResponseDto.error(passwordError.get()));
             }
 
             // 新パスワード一致チェック
@@ -353,7 +349,7 @@ public class UsersController {
     @Operation(summary = "ユーザー登録", description = "新規アカウントを作成する。認証・CSRF 保護は不要。")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "登録成功（data: UserResponseDto）。メールアドレス未確認の状態で登録し、確認メールを送信する"),
-            @ApiResponse(responseCode = "400", description = "パスワードが短すぎる・メールアドレス未入力または形式不正",
+            @ApiResponse(responseCode = "400", description = "パスワードの文字数・文字種が不正、またはメールアドレスが未入力・文字数超過・形式不正",
                     content = @Content(schema = @Schema(implementation = ApiResponseDto.class))),
             @ApiResponse(responseCode = "409", description = "ユーザー名またはメールアドレスが既に使用されている（同時登録によるDB制約違反を含む）",
                     content = @Content(schema = @Schema(implementation = ApiResponseDto.class))),
@@ -387,26 +383,18 @@ public class UsersController {
                         .body(ApiResponseDto.error("このユーザー名は既に使用されています"));
             }
 
-            // パスワードポリシーチェック（文字数）
-            if (ValidateUtils.isNullOrEmpty(users.getPassword())) {
+            // パスワードバリデーション（必須・文字数・文字種）
+            var passwordError = ValidateUtils.validatePassword(users.getPassword());
+            if (passwordError.isPresent()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error("パスワードを入力してください"));
-            }
-            if (!ValidateUtils.isValidPassword(users.getPassword())) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error(
-                                "パスワードは" + ValidateUtils.PASSWORD_MIN_LENGTH + "～"
-                                        + ValidateUtils.PASSWORD_MAX_LENGTH + "文字で入力してください"));
+                        .body(ApiResponseDto.error(passwordError.get()));
             }
 
-            // メールアドレスの必須・形式チェック
-            if (ValidateUtils.isNullOrEmpty(users.getEmail())) {
+            // メールアドレスバリデーション（必須・文字数・形式）
+            var emailError = ValidateUtils.validateEmail(users.getEmail());
+            if (emailError.isPresent()) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error("メールアドレスを入力してください"));
-            }
-            if (!ValidateUtils.isEmail(users.getEmail())) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                        .body(ApiResponseDto.error("メールアドレスの形式が正しくありません"));
+                        .body(ApiResponseDto.error(emailError.get()));
             }
 
             // メールアドレスの重複チェック

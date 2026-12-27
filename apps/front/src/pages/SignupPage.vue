@@ -288,6 +288,12 @@ function checkError(): boolean {
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_003, "パスワード", String(ValidateUtils.PASSWORD_MAX_LENGTH))
     );
     hasError = true
+  } else if (!ValidateUtils.isHalfWidthChar(usersModel.value.password ?? '')) {
+    // パスワードに半角文字以外が含まれている場合はエラー
+    passwordErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_006, "パスワード")
+    );
+    hasError = true
   }
   // パスワード確認が未入力の場合はエラー
   if (ValidateUtils.isNullOrEmpty(usersModel.value.confirmPassword)) {
@@ -309,6 +315,12 @@ function checkError(): boolean {
   if (ValidateUtils.isNullOrEmpty(usersModel.value.email)) {
     emailErrorDto.value.push(
       MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_001, "メールアドレス")
+    );
+    hasError = true
+  } else if ((usersModel.value.email ?? '').length > ValidateUtils.EMAIL_MAX_LENGTH) {
+    // メールアドレスが最大文字数超過の場合はエラー
+    emailErrorDto.value.push(
+      MessageUtils.getMessageDto(MESSAGE_LIST, MESSAGE_NO.MSG_003, "メールアドレス", String(ValidateUtils.EMAIL_MAX_LENGTH))
     );
     hasError = true
   } else if (!ValidateUtils.isEmail(usersModel.value.email ?? '')) {

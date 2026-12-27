@@ -28,8 +28,9 @@ public class ValidateUtils {
     private static final Pattern FULL_WIDTH_ALPHABET_PATTERN = Pattern.compile("^[Ａ-Ｚａ-ｚ]+$");
     /** 電話番号のパターン */
     private static final Pattern PHONE_NUMBER_PATTERN = Pattern.compile("^(0\\d{1,4}-\\d{1,4}-\\d{4}|0\\d{9,10})$");
-    /** メールアドレスのパターン */
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$");
+    /** メールアドレスのパターン（ローカル部は RFC 5322 の atext とドットを許可） */
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[\\w.!#$%&'*+/=?^`{|}~-]+@[\\w.-]+\\.[a-zA-Z]{2,}$");
 
     /** OTP交通手段のパターン（カンマ区切りの英大文字・アンダースコア） */
     private static final Pattern TRANSPORT_MODE_PATTERN = Pattern.compile("^[A-Z_]+(,[A-Z_]+)*$");
@@ -47,6 +48,8 @@ public class ValidateUtils {
     /** 検索半径の上限（km）。特典検索画面のスライダーの最大値と合わせる */
     private static final double RADIUS_KM_LIMIT = 10.0;
 
+    /** メールアドレス最大文字数（USERS.EMAIL の列長と合わせる） */
+    public static final int EMAIL_MAX_LENGTH = 200;
     /** パスワード最低文字数 */
     public static final int PASSWORD_MIN_LENGTH = 8;
     /** パスワード最大文字数 */
@@ -131,12 +134,44 @@ public class ValidateUtils {
     }
 
     /**
-     * パスワードポリシーを満たすか（{@value #PASSWORD_MIN_LENGTH}〜{@value #PASSWORD_MAX_LENGTH}文字、空白のみ不可）
+     * メールアドレスの一括バリデーション（必須・文字数・形式）
+     *
+     * @param email 検証するメールアドレス
+     * @return エラーメッセージ。{@link Optional#empty()} の場合は検証通過
      */
-    public static boolean isValidPassword(String password) {
-        if (isNullOrEmpty(password)) return false;
-        if (password.strip().isEmpty()) return false;
-        return password.length() >= PASSWORD_MIN_LENGTH && password.length() <= PASSWORD_MAX_LENGTH;
+    public static Optional<String> validateEmail(String email) {
+        if (isNullOrEmpty(email)) {
+            return Optional.of("メールアドレスを入力してください");
+        }
+        if (email.length() > EMAIL_MAX_LENGTH) {
+            return Optional.of("メールアドレスは" + EMAIL_MAX_LENGTH + "文字以内で入力してください");
+        }
+        if (!isEmail(email)) {
+            return Optional.of("メールアドレスの形式が正しくありません");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * パスワードの一括バリデーション（必須・文字数・文字種）
+     * <p>
+     * BCrypt は72バイトを超えるパスワードをハッシュ化できないため、1文字1バイトの半角文字に限定する。
+     * </p>
+     *
+     * @param password 検証するパスワード
+     * @return エラーメッセージ。{@link Optional#empty()} の場合は検証通過
+     */
+    public static Optional<String> validatePassword(String password) {
+        if (isNullOrEmpty(password) || password.isBlank()) {
+            return Optional.of("パスワードを入力してください");
+        }
+        if (password.length() < PASSWORD_MIN_LENGTH || password.length() > PASSWORD_MAX_LENGTH) {
+            return Optional.of("パスワードは" + PASSWORD_MIN_LENGTH + "～" + PASSWORD_MAX_LENGTH + "文字で入力してください");
+        }
+        if (!isHalfWidthChar(password)) {
+            return Optional.of("パスワードは半角文字で入力してください");
+        }
+        return Optional.empty();
     }
 
     /**
