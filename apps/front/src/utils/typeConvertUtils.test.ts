@@ -268,4 +268,44 @@ describe('TypeConvertUtils', () => {
             });
         });
     });
+
+    // ----------------------------------------------------------------
+    // toStringFromDate
+    // ----------------------------------------------------------------
+    describe('toStringFromDate', () => {
+
+        describe('正常系', () => {
+
+            test('ローカル時刻0:00のDateを前日にずらさず変換する', () => {
+                expect(TypeConvertUtils.toStringFromDate(new Date(2026, 11, 28, 0, 0, 0))).toBe('2026-12-28');
+            });
+
+            test('ローカル時刻23:59のDateを翌日にずらさず変換する', () => {
+                expect(TypeConvertUtils.toStringFromDate(new Date(2026, 11, 28, 23, 59, 59))).toBe('2026-12-28');
+            });
+
+            test('1桁の月日を0埋めする', () => {
+                expect(TypeConvertUtils.toStringFromDate(new Date(2027, 0, 1))).toBe('2027-01-01');
+            });
+
+            test('YYYY-MM-DD形式の文字列を同じ日付で返す', () => {
+                expect(TypeConvertUtils.toStringFromDate('2026-12-28')).toBe('2026-12-28');
+            });
+        });
+
+        describe('異常系', () => {
+
+            test('nullを渡すとnullを返す', () => {
+                expect(TypeConvertUtils.toStringFromDate(null)).toBeNull();
+            });
+
+            test('undefinedを渡すとnullを返す', () => {
+                expect(TypeConvertUtils.toStringFromDate(undefined)).toBeNull();
+            });
+
+            test('無効なDateオブジェクト（Invalid Date）を渡すとnullを返す', () => {
+                expect(TypeConvertUtils.toStringFromDate(new Date('invalid'))).toBeNull();
+            });
+        });
+    });
 });
